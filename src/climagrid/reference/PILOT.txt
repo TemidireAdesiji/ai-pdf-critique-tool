@@ -50,4 +50,4 @@ Proposed controlled study
    security sign-off before expanding scope. These are proposed criteria only.
 
 Equations and data limitations
-https://github.com/TemidireAdesiji/climagrid/blob/feature/utility-operations/docs/engineering_audit.md
+https://github.com/TemidireAdesiji/climagrid/blob/main/docs/engineering_audit.md

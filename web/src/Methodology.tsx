@@ -148,14 +148,14 @@ export function Methodology({ data }: { data: Workspace }) {
           </p>
           <div className="resource-links">
             <a
-              href="https://github.com/TemidireAdesiji/climagrid/blob/feature/utility-operations/docs/validation_notes.md"
+              href="https://github.com/TemidireAdesiji/climagrid/blob/main/docs/validation_notes.md"
               target="_blank"
               rel="noreferrer"
             >
               Validation notes <ExternalLink size={12} />
             </a>
             <a
-              href="https://github.com/TemidireAdesiji/climagrid/blob/feature/utility-operations/docs/engineering_audit.md"
+              href="https://github.com/TemidireAdesiji/climagrid/blob/main/docs/engineering_audit.md"
               target="_blank"
               rel="noreferrer"
             >
