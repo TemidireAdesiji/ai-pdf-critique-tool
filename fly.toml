@@ -1,4 +1,4 @@
-primary_region = "ord"
+primary_region = "iad"
 [build]
   dockerfile = "Dockerfile.demo"
 [http_service]
