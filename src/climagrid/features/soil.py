@@ -13,8 +13,9 @@ when direct soil moisture readings are unavailable.
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
+
+from climagrid.features.hourly import hourly_measure, rolling_hours
 
 
 class SoilSaturationIndex:
@@ -69,35 +70,14 @@ class SoilSaturationIndex:
         """Add feat_soil_saturation_index column [0, 1]. Returns a copy."""
         df = df.copy()
 
-        _PRECIP_FALLBACKS = ["nasa_precipitation", "ncei_precipitation_daily"]
-
-        if self._soil_col in df.columns and df[self._soil_col].notna().any():
-            moisture = df[self._soil_col]
-            # Normalize between wilting point (0) and field capacity (1)
-            available_water = self._field_capacity_pct - self._wilting_point_pct
-            index = (moisture - self._wilting_point_pct) / available_water
-            df["feat_soil_saturation_index"] = np.clip(index, 0.0, 1.0)
-
+        if not 0 <= self._wilting_point_pct < self._field_capacity_pct <= 100 or not self._precip_saturation_mm > 0:
+            raise ValueError("Check soil moisture bounds and precipitation scale.")
+        if self._soil_col in df and df[self._soil_col].notna().any():
+            moisture = df[self._soil_col].astype(float)
+            span = self._field_capacity_pct - self._wilting_point_pct
+            index = (moisture.where(moisture.between(0, 100)) - self._wilting_point_pct) / span
         else:
-            precip_col = self._precip_col if self._precip_col in df.columns else next(
-                (c for c in _PRECIP_FALLBACKS if c in df.columns), None
-            )
-            if precip_col is not None:
-                precip = df[precip_col].fillna(0.0)
-                if "asset_id" in df.columns:
-                    # Accumulate per asset so one asset's rain never carries
-                    # into the next asset's rows.
-                    cumulative = precip.groupby(df["asset_id"], sort=False).transform(
-                        lambda s: s.rolling(self._rolling_window_h, min_periods=1).sum()
-                    )
-                else:
-                    cumulative = precip.rolling(
-                        self._rolling_window_h, min_periods=1
-                    ).sum()
-                df["feat_soil_saturation_index"] = np.clip(
-                    cumulative / self._precip_saturation_mm, 0.0, 1.0
-                )
-            else:
-                df["feat_soil_saturation_index"] = float("nan")
-
+            rain = hourly_measure(df, self._precip_col, "nasa_precipitation")
+            index = rolling_hours(df, rain.where(rain >= 0), self._rolling_window_h) / self._precip_saturation_mm
+        df["feat_soil_saturation_index"] = index.clip(0, 1)
         return df

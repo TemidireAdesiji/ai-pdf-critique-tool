@@ -18,6 +18,7 @@ _MOCK_STATIONS = [
         "longitude": "-96.93",
         "elevation": "191",
         "networkCd": "SCAN",
+        "dataTimeZone": 0,
     }
 ]
 
@@ -26,14 +27,14 @@ _MOCK_STATION_DATA = [
         "stationTriplet": "2057:TX:SCAN",
         "data": [
             {
-                "stationElement": {"elementCode": "SMS", "heightDepth": -2},
+                "stationElement": {"elementCode": "SMS", "storedUnitCode": "pct", "heightDepth": -2},
                 "values": [
                     {"date": "2024-07-15 00:00", "value": 28.5},
                     {"date": "2024-07-15 01:00", "value": 27.9},
                 ],
             },
             {
-                "stationElement": {"elementCode": "STO", "heightDepth": -2},
+                "stationElement": {"elementCode": "STO", "storedUnitCode": "degC", "heightDepth": -2},
                 "values": [
                     {"date": "2024-07-15 00:00", "value": 24.1},
                     {"date": "2024-07-15 01:00", "value": 24.3},

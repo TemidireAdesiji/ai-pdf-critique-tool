@@ -108,16 +108,34 @@ class WildfireProximityScore:
             df["wfigs_fire_area_ha"] = 0.0
             return df
 
-        # For each unique asset location, compute proximity
-        location_cache: dict[tuple[float, float], tuple[float, bool, float]] = {}
-
-        def _proximity(row: pd.Series) -> tuple[float, bool, float]:
-            key = (row["lat"], row["lon"])
+        # Only apply a discovered fire to the interval before containment.
+        # Perimeters may reflect later revisions, so these remain retrospective.
+        timed = "timestamp" in df and "fire_discovery_dt" in fires_df
+        if timed:
+            discovery = pd.to_datetime(fires_df["fire_discovery_dt"], utc=True)
+            containment = pd.to_datetime(fires_df.get("fire_contained_dt", pd.Series(pd.NaT, index=fires_df.index)), utc=True)
+            if discovery.isna().any():
+                return self.compute(df, None)
+            changes = pd.DatetimeIndex(pd.concat([discovery, containment]).dropna().unique()).sort_values()
+            epochs = changes.searchsorted(pd.to_datetime(df["timestamp"], utc=True), side="right")
+            active_sets = {}
+            for epoch in np.unique(epochs):
+                if epoch == 0:
+                    active_sets[epoch] = fires_df.iloc[:0]
+                    continue
+                at = changes[epoch - 1]
+                active_sets[epoch] = fires_df.loc[(discovery <= at) & (containment.isna() | (containment > at))].assign(fire_active=True)
+        else:
+            epochs = np.zeros(len(df), dtype=int)
+            active_sets = {0: fires_df}
+        # For each unique asset location and fire set, compute proximity
+        location_cache: dict[tuple, tuple[float, bool, float]] = {}
+        proximities = []
+        for lat, lon, epoch in zip(df["lat"], df["lon"], epochs, strict=True):
+            key = (lat, lon, epoch)
             if key not in location_cache:
-                location_cache[key] = compute_proximity(row["lat"], row["lon"], fires_df)
-            return location_cache[key]
-
-        proximities = df.apply(_proximity, axis=1)
+                location_cache[key] = compute_proximity(lat, lon, active_sets[epoch])
+            proximities.append(location_cache[key])
         df["wfigs_nearest_fire_km"] = [p[0] for p in proximities]
         df["wfigs_fire_active"] = [p[1] for p in proximities]
         df["wfigs_fire_area_ha"] = [p[2] for p in proximities]
@@ -162,7 +180,7 @@ class WildfireProximityScore:
 
         # High wind increases risk
         if self._wind_col in df.columns:
-            wind = df[self._wind_col].fillna(5.0)
+            wind = df[self._wind_col].fillna(0.0)
             factor *= np.clip(1.0 + wind / 20.0, 0.5, 2.0)
 
         return np.clip(factor, 0.5, 2.0)

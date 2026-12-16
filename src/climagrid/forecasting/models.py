@@ -171,7 +171,7 @@ class LightGBMForecaster:
     def _season_index(dates: Any) -> np.ndarray:
         """Meteorological season per date: 0=DJF, 1=MAM, 2=JJA, 3=SON."""
         months = pd.DatetimeIndex(pd.to_datetime(dates)).month.to_numpy()
-        return ((months % 12) // 3).astype(int)
+        return np.asarray((months % 12) // 3, dtype=int)
 
     def calibrate(
         self,
@@ -185,7 +185,7 @@ class LightGBMForecaster:
 
         Uses a held-out calibration ``frame`` (rows NOT seen during fit) to
         adjust the lowest/highest quantile bounds per horizon so the interval
-        attains its nominal coverage (``q_hi - q_lo``, e.g. 0.80 for p10-p90)
+        targets its nominal coverage (``q_hi - q_lo``, e.g. 0.80 for p10-p90)
         out of sample. The calibration set should span a full seasonal cycle.
         The conformity score is ``E = max(p_lo - y, y - p_hi)`` and ``Q`` is its
         ``ceil((n + 1) * level) / n`` empirical quantile; predict() widens by Q.
@@ -209,6 +209,8 @@ class LightGBMForecaster:
             raise ValueError(f"Unknown calibration method: {method!r}")
         quantiles = self._config.quantiles
         q_lo, q_hi = quantiles[0], quantiles[-1]
+        if not q_lo < 0.5 < q_hi:
+            raise ValueError("Interval calibration needs quantiles on both sides of the median.")
         level = q_hi - q_lo
         x_all = frame[self._predictors]
 
@@ -229,13 +231,15 @@ class LightGBMForecaster:
                 continue
             x_h = x_all[mask]
             y_h = y_all[mask].to_numpy(dtype=float)
-            lo = self._models[(h, q_lo)].predict(x_h)
-            hi = self._models[(h, q_hi)].predict(x_h)
-            raw = np.maximum(lo - y_h, y_h - hi)
+            # Apply the same non-crossing transformation used by predict().
+            estimates = np.column_stack([self._models[(h, q)].predict(x_h) for q in quantiles])
+            lo, hi = estimates.min(axis=1), estimates.max(axis=1)
+            # Widen only. A negative adjustment can cross and move the median.
+            raw = np.maximum(0, np.maximum(lo - y_h, y_h - hi))
 
             if method == "normalized":
                 width = hi - lo
-                c = float(np.median(width))
+                c = max(float(np.median(width)), float(np.finfo(float).eps))
                 self._conformal_scale[(h, 0)] = c
                 self._conformal[(h, 0)] = _emp_quantile(raw / (width + c))
             elif method == "constant":

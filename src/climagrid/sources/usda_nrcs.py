@@ -12,7 +12,8 @@ Docs: https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html
 from __future__ import annotations
 
 import math
-from datetime import datetime
+import warnings
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import requests
@@ -106,7 +107,8 @@ class NrcsAdapter(BaseEnvironmentalSource):
             )
             resp.raise_for_status()
             stations = resp.json()
-        except Exception:
+        except requests.RequestException as exc:
+            warnings.warn(f"AWDB station lookup failed ({type(exc).__name__}).", RuntimeWarning, stacklevel=2)
             return None
 
         if not stations:
@@ -134,12 +136,17 @@ class NrcsAdapter(BaseEnvironmentalSource):
         triplet = station["stationTriplet"]
         dist_km = station.get("_distance_km", float("nan"))
 
+        if station.get("dataTimeZone") is None:
+            raise ValueError(f"AWDB did not supply a dataTimeZone for {triplet}.")
+        zone = timezone(timedelta(hours=float(station["dataTimeZone"])))
         params = {
             "stationTriplets": triplet,
             "elements": _ELEMENTS_QUERY,
-            "beginDate": start_dt.strftime("%Y-%m-%d"),
-            "endDate": end_dt.strftime("%Y-%m-%d"),
+            "beginDate": start_dt.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+            "endDate": end_dt.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
             "duration": "HOURLY",
+            "periodRef": "START",
+            "returnSuspectData": "false",
         }
         try:
             resp = self._session.get(
@@ -149,10 +156,14 @@ class NrcsAdapter(BaseEnvironmentalSource):
             )
             resp.raise_for_status()
             payload = resp.json()
-        except Exception:
+        except requests.RequestException as exc:
+            warnings.warn(f"AWDB data request failed ({type(exc).__name__}).", RuntimeWarning, stacklevel=2)
             return self._empty_df(asset_lat, asset_lon, start_dt)
 
-        return self._parse_response(payload, asset_lat, asset_lon, dist_km)
+        frame = self._parse_response(payload, asset_lat, asset_lon, dist_km, zone)
+        if "timestamp" not in frame:
+            return self._empty_df(asset_lat, asset_lon, start_dt)
+        return frame.loc[frame["timestamp"].between(start_dt, end_dt)].reset_index(drop=True)
 
     def _parse_response(
         self,
@@ -160,6 +171,7 @@ class NrcsAdapter(BaseEnvironmentalSource):
         lat: float,
         lon: float,
         dist_km: float,
+        zone: timezone,
     ) -> pd.DataFrame:
         if not payload:
             return self._empty_df(lat, lon)
@@ -175,14 +187,27 @@ class NrcsAdapter(BaseEnvironmentalSource):
             if col_name is None:
                 continue
 
+            unit = elem.get("storedUnitCode")
+            units = {"SMS": {"pct"}, "STO": {"degF", "degC"}, "WTEQ": {"in", "mm"}}
+            if unit not in units[element_cd]:
+                raise ValueError(f"Unknown AWDB unit for {element_cd}: {unit!r}")
             for entry in element_data.get("values", []):
                 date_str = entry.get("date") or entry.get("dateTime")
                 value = entry.get("value")
                 if date_str is None or value is None:
                     continue
                 try:
-                    ts = pd.to_datetime(date_str, utc=True)
-                    rows.append({"timestamp": ts, col_name: float(value)})
+                    ts = pd.Timestamp(date_str)
+                    if ts.tzinfo is None:
+                        ts = ts.tz_localize(zone)
+                    reading = float(value)
+                    if not math.isfinite(reading):
+                        continue
+                    if unit == "degF":
+                        reading = (reading - 32) * 5 / 9
+                    elif unit == "in":
+                        reading *= 25.4
+                    rows.append({"timestamp": ts.tz_convert("UTC"), col_name: reading})
                 except (ValueError, TypeError):
                     continue
 

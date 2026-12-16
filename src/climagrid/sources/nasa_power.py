@@ -99,7 +99,8 @@ class NasaPowerAdapter(BaseEnvironmentalSource):
         resp.raise_for_status()
         payload = resp.json()
 
-        return self._parse_response(payload, lat, lon)
+        frame = self._parse_response(payload, lat, lon)
+        return frame.loc[frame["timestamp"].between(start_dt, end_dt)].reset_index(drop=True)
 
     def _parse_response(
         self, payload: dict, lat: float, lon: float
@@ -110,13 +111,10 @@ class NasaPowerAdapter(BaseEnvironmentalSource):
 
         parameters = payload["properties"]["parameter"]
 
-        # Build timestamp index from the first available parameter's keys
-        first_key = next(iter(parameters))
-        timestamps = pd.to_datetime(
-            list(parameters[first_key].keys()), format="%Y%m%d%H", utc=True
-        )
-
-        df = pd.DataFrame(index=timestamps)
+        keys = sorted({hour for name in _PARAM_MAP for hour in parameters.get(name, {})})
+        if not keys:
+            raise ValueError("NASA POWER returned no recognized hourly measurements.")
+        df = pd.DataFrame(index=pd.to_datetime(keys, format="%Y%m%d%H", utc=True))
         df.index.name = "timestamp"
 
         for nasa_param, cg_col in _PARAM_MAP.items():

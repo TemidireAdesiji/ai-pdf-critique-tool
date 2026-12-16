@@ -7,13 +7,14 @@ Freeze-thaw cycling causes fatigue in:
 - Wood and composite pole foundations (frost heave)
 - Underground cable sheathing (ground movement)
 
-A freeze-thaw cycle is counted each time temperature crosses 0°C in
-either direction within a rolling time window.
+Each observed threshold crossing contributes half a cycle. Gaps break adjacency.
 """
 
 from __future__ import annotations
 
 import pandas as pd
+
+from climagrid.features.hourly import hourly_measure, rolling_hours
 
 
 class FreezeThawtCycleCounter:
@@ -52,32 +53,9 @@ class FreezeThawtCycleCounter:
         """Add feat_freeze_thaw_cycles column. Returns a copy."""
         df = df.copy()
 
-        temp_col = self._temp_col
-        if temp_col not in df.columns:
-            for fallback in ["nasa_temperature_2m", "ncei_temperature_max"]:
-                if fallback in df.columns:
-                    temp_col = fallback
-                    break
-            else:
-                df["feat_freeze_thaw_cycles"] = float("nan")
-                return df
-
-        def _count_transitions(series: pd.Series) -> pd.Series:
-            frozen = series < self._freeze_threshold_c
-            # A transition occurs wherever the frozen state changes
-            transitions = frozen.astype(int).diff().abs().fillna(0)
-            # Each complete cycle = 2 transitions (freeze + thaw); count transitions
-            # and divide by 2 so we report full cycles
-            cycles = transitions.rolling(self._rolling_window_h, min_periods=1).sum() / 2.0
-            return cycles
-
-        if "asset_id" in df.columns:
-            result_parts = []
-            for _, grp in df.groupby("asset_id", sort=False):
-                part = _count_transitions(grp[temp_col])
-                result_parts.append(part)
-            df["feat_freeze_thaw_cycles"] = pd.concat(result_parts).reindex(df.index)
-        else:
-            df["feat_freeze_thaw_cycles"] = _count_transitions(df[temp_col])
-
+        temp = hourly_measure(df, self._temp_col, "nasa_temperature_2m")
+        frozen = temp.lt(self._freeze_threshold_c).astype(float).where(temp.notna())
+        df["feat_freeze_thaw_cycles"] = rolling_hours(
+            df, frozen, self._rolling_window_h, crossings=True
+        )
         return df

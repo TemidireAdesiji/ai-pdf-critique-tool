@@ -1,0 +1,53 @@
+ClimaGrid | Independent review and proposed pilot
+
+For rural cooperatives and municipal utilities, ClimaGrid maps environmental
+exposure, ranks inspection candidates and records planning decisions. Its
+Apache 2.0 Python toolkit also accesses NOAA, NASA, USDA and NIFC data.
+This exercise uses only fictional points and weather. No accounts, company
+records, GIS credentials or live system connections are needed.
+
+Quick start
+Explore Cascade Electric, then open an inspection candidate. Read the usable
+hours, first peak measurements and units. Compare its history and outlook.
+The demonstration outlook is synthetic. For test imports the default repeats
+the latest score. Neither provides a calibrated interval. Export a field brief.
+Follow README.txt for independent arithmetic and GIS checks. Keep observed
+values, assumptions and disagreements in FEEDBACK.txt.
+
+Interpretation
+On a UTC day, take the greatest available applicable indicator and multiply
+by 100. Round half up. Elevated starts at 40 and high at 70. These are trial
+thresholds. See expected.csv for the component calculations. Heat needs 24
+hours. Other peaks can use one complete hour and may miss larger values.
+Line heating omits load and tension. Icing cannot identify precipitation
+phase. Soil reference levels depend on local properties. No score establishes
+asset condition, clearance, design load, failure probability or savings.
+
+File exchange
+In a fresh test workspace import assets.csv and then weather.csv. Under
+Reports choose all assets and export GeoJSON. Compare the layer with
+computed.geojson. Reproject to WGS84 before importing a different point
+layer. Select a unique text key and check longitude before latitude.
+Join to a copy in your GIS. Verify 6 unique keys, 4 scores, 2 nulls and point
+locations. Resolve every duplicate, mismatch or shifted point before use.
+This approach has no direct NISC or ArcGIS connection.
+
+Proposed controlled study
+1. Ask a planner and a GIS analyst to review the synthetic cases independently.
+   Record elapsed time, help needed, errors, missing hours and whether each
+   reviewer can explain why a site scored high or remained unscored.
+2. With written approval, use a private isolated installation and a minimal
+   anonymized extract. Coordinates can reidentify equipment. Keep the key
+   crosswalk local. Agree on retention, deletion, owners and a stop rule.
+3. Before outcomes are known, freeze the period, equipment class, thresholds,
+   review capacity and comparison shortlist under current practice. Run in
+   parallel with established procedures. No automated dispatch or write-back.
+4. Compare completeness, GIS accuracy, review time, shortlist overlap,
+   independent inspection findings and overrides at equal review capacity.
+   Sample unflagged sites. Stratify by class, geography and season. Include
+   missing outcomes, false positives and negative findings. Stop on unsafe
+   interpretations, key mismatches or data exposure. Require engineering and
+   security sign-off before expanding scope. These are proposed criteria only.
+
+Equations and data limitations
+https://github.com/TemidireAdesiji/climagrid/blob/main/docs/engineering_audit.md

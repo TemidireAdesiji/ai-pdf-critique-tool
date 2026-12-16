@@ -8,7 +8,7 @@ This page documents the existing ecosystem of open-source climate and weather da
 
 | Project | Data sources | Output | Grid engineering features | Asset-level join | License |
 |---------|-------------|--------|--------------------------|-----------------|---------|
-| **climagrid** | NASA POWER, NOAA HRRR, NCEI, USDA NRCS, USFS WFIGS | Pandas DataFrame, Parquet | Yes (IEEE C57.91, 738) | Yes (cKDTree) | Apache 2.0 |
+| **climagrid** | NASA POWER, NOAA HRRR, NCEI, USDA NRCS, USFS WFIGS | DataFrame, Parquet, screening GeoJSON | Exposure proxies | Yes (cKDTree) | Apache 2.0 |
 | atlite | ERA5, SARAH, MERRA-2, CMSAF | xarray Dataset | Solar/wind capacity factors only | No | MIT |
 | herbie | HRRR, GFS, NAM, ECMWF | xarray/Pandas | None | No | MIT |
 | wetterdienst | DWD, NOAA, ECCC, EA, NWS | Pandas | None | No | MIT |
@@ -27,7 +27,7 @@ This page documents the existing ecosystem of open-source climate and weather da
 
 atlite converts ERA5 and other reanalysis data into renewable energy capacity factor time series (wind, solar, hydro). It is excellent for energy system planning and is widely used in European grid studies.
 
-**Gap:** atlite targets capacity planning at the regional scale, not asset-level predictive maintenance. It produces capacity factors (how much electricity a turbine would generate), not equipment stress indices (how fast a transformer is aging). It has no concept of individual utility assets, no IEEE standard implementations, and no USDA soil or USFS wildfire data.
+**Gap:** atlite targets capacity planning at the regional scale, not asset-level predictive maintenance. It produces capacity factors (how much electricity a turbine would generate), not weather exposure indicators. It has no concept of individual utility assets, no IEEE standard implementations, and no USDA soil or USFS wildfire data.
 
 A planned `from_atlite_cutout()` adapter (not yet implemented) would let users who already have atlite cutout files reuse their atmospheric data as climagrid inputs without re-downloading.
 
@@ -63,8 +63,8 @@ The gap that none of the above tools fill is the combination of:
 
 1. **Multiple government sources in one normalized schema:** NOAA + NASA + USDA + USFS
 2. **Asset-level spatial join:** matches environmental data to specific utility assets
-3. **IEEE/ASCE engineering stress models:** C57.91 transformer aging, 738-2012 conductor sag, ASCE 7-22 ice loading
-4. **Output is a feature matrix, not raw weather data:** ready for predictive maintenance ML pipelines
+3. **Environmental screening** with transformer temperature sensitivity, line heating and icing heuristics
+4. **File exchange** with stable asset keys and explicit unknown scores for GIS review
 5. **Open license:** Apache 2.0, free for commercial utility use including patent grants
 
 ---

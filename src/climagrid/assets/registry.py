@@ -51,6 +51,12 @@ class AssetRegistry:
     ):
         self._path = Path(path)
         self._gdf = self._load(self._path)
+        ids = self._gdf["asset_id"].astype("string").str.strip()
+        if ids.isna().any() or ids.eq("").any() or ids.duplicated().any():
+            raise ValueError("Each asset_id must be nonempty and unique.")
+        self._gdf["asset_id"] = ids
+        if not self._gdf["lat"].between(-90,90).all() or not self._gdf["lon"].between(-180,180).all():
+            raise ValueError("Asset coordinates must be within WGS84 lat/lon bounds.")
 
         if asset_type_filter:
             self._gdf = self._gdf[
@@ -96,7 +102,7 @@ class AssetRegistry:
             )
 
     def _load_csv(self, path: Path) -> gpd.GeoDataFrame:
-        df = pd.read_csv(path, dtype={"asset_id": str})
+        df = pd.read_csv(path, dtype={"asset_id": str}, keep_default_na=False)
         self._check_required_columns(df, path)
         df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
         df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
@@ -120,11 +126,10 @@ class AssetRegistry:
         gdf = gpd.read_file(path)
         gdf = gdf.set_crs("EPSG:4326") if gdf.crs is None else gdf.to_crs("EPSG:4326")
 
-        # Extract lat/lon from geometry if not present
-        if "lat" not in gdf.columns:
-            gdf["lat"] = gdf.geometry.y
-        if "lon" not in gdf.columns:
-            gdf["lon"] = gdf.geometry.x
+        if not gdf.geometry.geom_type.eq("Point").all() or gdf.geometry.is_empty.any():
+            raise ValueError("Supply nonempty Point geometry for each asset.")
+        gdf["lat"] = gdf.geometry.y
+        gdf["lon"] = gdf.geometry.x
 
         df_check = pd.DataFrame(gdf.drop(columns="geometry"))
         self._check_required_columns(df_check, path)

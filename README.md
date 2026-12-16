@@ -5,13 +5,8 @@
 <h1 align="center">climagrid</h1>
 
 <p align="center">
-  <strong>Turn free public weather data into standards-based stress scores for your grid equipment, and forecast them days ahead.</strong><br>
-  climagrid is an open-source toolkit built on NOAA, NASA, USDA, and USFS data, the kind of weather-risk analysis that used to require expensive software.
-</p>
-
-<p align="center">
-  Built for the more than 900 rural cooperatives serving 42 million Americans across 56 percent of U.S. landmass:<br>
-  small utilities with no data-science team.
+  <strong>Screen environmental exposure across your electric utility’s equipment register.</strong><br>
+  ClimaGrid is an Apache 2.0 dashboard and Python toolkit for utility engineers, maintenance planners and researchers.
 </p>
 
 <p align="center">
@@ -26,23 +21,31 @@
 
 ---
 
-## Why this exists
+## Operations dashboard
 
-Power outages cost the U.S. economy about **$67 billion every year** on average, according to Oak Ridge National Laboratory. Most of those outages trace back to weather, vegetation, and environmental stress on aging grid equipment: transformers, power lines, and circuit breakers.
+A maintenance planner can open ClimaGrid in a browser, review the territory map, inspect the evidence for an asset and prepare a field brief. The first workspace is a fictional central Washington cooperative with 48 synthetic assets, 30 days of weather history and a seven-day outlook. It works offline.
 
-Large utilities can afford expensive software to monitor this risk. The **roughly 900 rural electric cooperatives and 2,000 municipal utilities that serve 42 million Americans across 56% of U.S. landmass** mostly cannot. They have small engineering teams, no data scientists, and no budget for six-figure software contracts.
+For a utility pilot, import the equipment register, load public NASA POWER history or upload local measurements, and record inspections under the utility’s own asset IDs. The packaged dashboard runs on a trusted workstation. [Start the operations dashboard](docs/operations.md)
 
-climagrid is built for them. It is free, open source (Apache 2.0), and runs on a single laptop. It takes weather and environmental data that the U.S. government already publishes for free, from NOAA, NASA, the USDA, and the U.S. Forest Service, and turns it into the kind of information a maintenance engineer can actually use: *which of my transformers are under the most heat stress this month? Which power-line spans are closest to active wildfires? Which areas should I prioritize for inspection?*
+[![ClimaGrid dashboard showing the synthetic Cascade Electric territory, ranked inspection priorities and stress outlook](docs/assets/operations-overview.png)](docs/operations.md)
 
-The U.S. Department of Energy reports that predictive maintenance can cut equipment costs by 25 to 30 percent and return roughly $10 for every $1 invested. climagrid does not deliver those savings on its own; it provides the standards-based environmental stress data that feeds that kind of maintenance planning, for utilities that could not otherwise produce it.
+## Evaluate ClimaGrid
 
----
+See the [public deployment guide](docs/public_demo.md) for the isolated demo image and its security limits. Use only synthetic data on a public service.
+
+Start with **Methodology → Verify the calculations**. Six synthetic cases include hand calculations, missing observations and text IDs with leading zeros. Download the kit and compare the results in your GIS or with `climagrid screen`. A separate public-weather experiment tests the optional forecast model against simple baselines.
+
+- [Independent evaluation and GIS exchange](docs/evaluation.md) covers file-based workflows alongside existing systems, including considerations for NISC and Esri users.
+- [Engineering audit](docs/engineering_audit.md) describes the equations, data-quality checks, changes to earlier results and open questions.
+- [Validation notes](docs/validation_notes.md) include reproducible forecast results and limitations.
+
+Use the branch build for this evaluation. The PyPI badge and published documentation describe released software.
 
 ## What it does
 
 climagrid pulls from five open-source federal data sources, joins the data to your asset locations, and computes grid stress features ready to drop into any model or spreadsheet. One call in, one DataFrame out.
 
-It can also **forecast** those stress features up to a week ahead, with calibrated prediction intervals and skill scores reported honestly against simple baselines (the optional `[ml]` extra; see [Forecasting](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/forecasting.md)).
+The optional [forecasting module](docs/forecasting.md) estimates future daily feature values. Interval calibration is optional. Always check observed coverage and forecast origin dates.
 
 ![climagrid pipeline](https://raw.githubusercontent.com/TemidireAdesiji/climagrid/main/docs/assets/pipeline.png)
 
@@ -54,11 +57,11 @@ It can also **forecast** those stress features up to a week ahead, with calibrat
 - **Utility engineers** who already run predictive-maintenance or anomaly-detection models and want to add environmental stress features to them as additional inputs.
 - **Researchers and journalists** studying grid resilience and rural energy equity.
 
-If you serve fewer than 100,000 meters and your weather "data integration" today is "we check the National Weather Service app before a storm," this toolkit is built for you.
-
 ---
 
 ## Quick start
+
+For the Python API, install the core package:
 
 ```bash
 pip install climagrid
@@ -71,7 +74,7 @@ from datetime import datetime, timezone
 df = climagrid.run(
     "my_transformers.csv",          # CSV with asset_id, lat, lon columns
     start_dt=datetime(2024, 7, 1,  tzinfo=timezone.utc),
-    end_dt=datetime(2024, 7, 31, tzinfo=timezone.utc),
+    end_dt=datetime(2024, 7, 31, 23, tzinfo=timezone.utc),
     sources=["nasa_power"],         # no API key required
     features="all",
 )
@@ -89,7 +92,7 @@ pip install "climagrid[report]"
 climagrid report --assets my_assets.csv --start 2024-07-01 --end 2024-07-31
 ```
 
-Each asset is ranked by the single weather hazard it is most exposed to, with the driving stress and its standard named. It is a prioritization aid, not a failure prediction (see [Validation Notes](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/validation_notes.md) for what climagrid does and does not establish).
+The original report ranks each site by its highest within-feature percentile of period peaks. This relative rank depends on the comparison group. For the dashboard’s daily screening policy use `climagrid screen`. Both methods screen exposure and require separate evidence about actual equipment condition.
 
 ![Asset thermal stress map, 33 real substations across 7 U.S. states](https://raw.githubusercontent.com/TemidireAdesiji/climagrid/main/docs/assets/quickstart_map.png)
 
@@ -99,7 +102,7 @@ For the lower-level adapter API (fetching individual data sources, custom featur
 
 ## Forecasting
 
-Beyond computing today's stress, climagrid can **forecast each asset's stress up to a week ahead** with calibrated prediction intervals, so a maintenance team gets lead time before a stress peak. It is a probabilistic, standards-based prioritization aid, not a failure prediction (see [Validation Notes](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/validation_notes.md)).
+The Python model estimates future environmental features. The operations dashboard provides a persistence baseline and can screen an uploaded weather outlook. These methods answer different questions.
 
 ```bash
 pip install "climagrid[ml]"
@@ -116,7 +119,7 @@ forecast = climagrid.forecast(
 # → per-asset, per-horizon p10 / p50 / p90 stress forecasts
 ```
 
-On a first run over 33 real substations, the model beat a persistence baseline at every horizon (1 to 7 days) and the seasonal-average baseline by a wide margin, with every forecast reported honestly against those baselines. See the [forecasting guide](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/forecasting.md) for the methodology and skill numbers.
+In a [three-location public benchmark](docs/validation_notes.md), average skill for the temperature-based proxy was positive at all seven leads. The model lost to persistence at short leads in one test window and its nominal 80% interval covered about 74% at day seven.
 
 ---
 
@@ -125,8 +128,8 @@ On a first run over 33 real substations, the model beat a persistence baseline a
 | Agency | Dataset | Variables | Frequency |
 |---|---|---|---|
 | NOAA | HRRR (3 km CONUS) | Temperature, wind, precipitation, humidity, solar | Hourly |
-| NOAA | NCEI CDO (stations) | Temperature, wind, precipitation | Hourly/Daily |
-| NASA | POWER API (MERRA-2) | Surface meteorology, irradiance | Hourly/Daily |
+| NOAA | NCEI CDO (GHCND) | Temperature, wind, precipitation | Daily |
+| NASA | POWER API (MERRA-2) | Surface meteorology, irradiance | Hourly |
 | USDA NRCS | SCAN / SNOTEL | Soil moisture, soil temperature, snow water equivalent | Hourly |
 | USFS / NIFC | WFIGS | Active wildfire perimeters, fire area | Daily |
 
@@ -136,15 +139,15 @@ All sources are free and publicly accessible. NOAA NCEI requires a free API toke
 
 ## Environmental stress features
 
-| Feature | Output column | Target assets | Standard |
+| Feature | Output column | Example assets | Basis |
 |---|---|---|---|
-| Transformer thermal aging factor | `feat_thermal_aging_factor` | Transformers | IEEE C57.91 |
-| Heat accumulation hours | `feat_heat_hours_above_35c` | Transformers, switchgear | IEEE C57.91 |
+| Transformer aging sensitivity | `feat_thermal_aging_factor` | Transformers | Arrhenius model with assumed rise |
+| Heat accumulation hours | `feat_heat_hours_above_35c` | Transformers, switchgear | Temperature threshold |
 | Freeze-thaw cycles | `feat_freeze_thaw_cycles` | Conductors, insulators, poles | n/a |
-| Ice loading risk | `feat_ice_loading_risk` | Overhead T&D lines | ASCE 7-22 (simplified) |
-| Soil saturation index | `feat_soil_saturation_index` | Underground cables, poles | n/a |
+| Icing conditions | `feat_ice_loading_risk` | Overhead T&D lines | Weather heuristic |
+| Soil moisture proxy | `feat_soil_saturation_index` | Underground cables, poles | n/a |
 | Wildfire proximity score | `feat_wildfire_proximity` | All overhead assets | n/a |
-| Conductor sag index | `feat_conductor_sag_index` | Overhead T&D lines | IEEE 738 (simplified) |
+| Line heating proxy | `feat_conductor_sag_index` | Overhead T&D lines | Weather-only proxy |
 
 ---
 
@@ -162,16 +165,9 @@ See the [full related-work review](https://github.com/TemidireAdesiji/climagrid/
 
 ---
 
-## National impact
+## Evaluating impact
 
-- About **42 million Americans** are served by rural electric cooperatives, covering **56% of U.S. landmass** (NRECA).
-- Major U.S. power outages cost roughly **$67 billion per year** on average (Oak Ridge National Laboratory).
-- Predictive maintenance, the broader practice, reduces equipment-maintenance costs by **25 to 30 percent** with about a **10-to-1 return on investment** (U.S. Department of Energy). climagrid's contribution is to make the underlying environmental stress data free and accessible, lowering the barrier for smaller utilities to adopt that practice.
-- climagrid is released under the **Apache 2.0 license** so that any utility, regardless of size or budget, can use, modify, and redistribute it freely and permanently.
-
-For more on how climagrid ties into U.S. grid resilience priorities, see [docs/national_impact.md](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/national_impact.md).
-
----
+A utility can measure review time, data quality and field findings in a local trial. Benefits and costs depend on that evidence. See the [pilot measurement guide](docs/national_impact.md).
 
 ## Citation
 

@@ -1,0 +1,7 @@
+asset_id,score,band,driver,driver_hours,calculation
+0007,50,elevated,Heat exposure,24,12 hours at 36 °C and 12 at exactly 35 °C. Only 12 exceed the threshold. 100 × 12 / 24 = 50.
+0008,70,high,Line heating,1,At 40 °C with 800 W/m² and 4 m/s the proxy rise is 0.5 × 800 / (10 × √4) = 20 °C. 100 × (40 + 20 − 25) / 50 = 70.
+0009,50,elevated,Icing conditions,1,At 0 °C with 2.5 mm/h and 10 m/s the factors are 1 × 0.25 × 0.5. The cube root of 0.125 is 0.5.
+0010,40,elevated,Soil moisture,1,Volumetric moisture is 23.2%. 100 × (23.2 − 12) / (40 − 12) = 40.
+0011,,unknown,Awaiting data,0,23 hot hours cannot establish a full UTC day. No other indicator has usable inputs.
+0012,,unknown,Awaiting data,0,One warm hour with irradiance lacks wind. Neither line proxy has all required inputs.

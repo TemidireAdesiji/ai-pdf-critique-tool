@@ -22,11 +22,12 @@ time-sorted input and do not sort internally.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import tempfile
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -90,6 +91,10 @@ def _aggregate_daily(raw: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     """Aggregate an hourly climagrid frame to one row per (asset_id, date)."""
     df = raw.copy()
     timestamps = pd.to_datetime(df["timestamp"], utc=True)
+    if timestamps.isna().any() or not timestamps.eq(timestamps.dt.floor("h")).all():
+        raise ValueError("Forecast training requires UTC hour-aligned observations.")
+    if df.assign(timestamp=timestamps).duplicated(["asset_id", "timestamp"]).any():
+        raise ValueError("Duplicate hourly observations in the forecast panel.")
     df["date"] = timestamps.dt.tz_convert("UTC").dt.tz_localize(None).dt.normalize()
 
     present = [t for t in config.targets if t in df.columns]
@@ -102,7 +107,12 @@ def _aggregate_daily(raw: pd.DataFrame, config: ForecastConfig) -> pd.DataFrame:
     agg: dict[str, str] = {target: config.daily_agg for target in present}
     agg["lat"] = "first"
     agg["lon"] = "first"
-    daily = df.groupby(["asset_id", "date"], as_index=False).agg(agg)
+    grouped = df.groupby(["asset_id", "date"], as_index=False)
+    daily = grouped.agg(agg)
+    counts = grouped[present].count()
+    for target in present:
+        daily[target] = daily[target].where(counts[target].eq(24))
+        daily[f"{target}_hours"] = counts[target]
     return daily  # type: ignore[no-any-return]
 
 
@@ -117,8 +127,8 @@ def _cache_path(
         return None
     key = "|".join(
         [
-            str(registry.count),
-            ",".join(sorted(str(a) for a in registry.assets["asset_id"])),
+            "daily-panel-v3",
+            json.dumps(sorted(registry.assets[["asset_id", "lat", "lon"]].itertuples(index=False, name=None))),
             history_start.isoformat(),
             history_end.isoformat(),
             ",".join(sorted(config.targets)),
@@ -178,6 +188,14 @@ def build_training_panel(
         present target, with one row per (asset, day), sorted by
         (asset_id, date). Empty if no data was returned for any asset.
     """
+    def utc_day(value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc)
+        return datetime.combine(value, time.min, timezone.utc)
+
+    history_start, history_end = utc_day(history_start), utc_day(history_end)
+    if history_start > history_end:
+        raise ValueError("History start must be on or before the end date.")
     resolved_run = run_fn or default_run
     registry = assets if isinstance(assets, AssetRegistry) else AssetRegistry(assets)
 
@@ -202,7 +220,7 @@ def build_training_panel(
                 raw = resolved_run(
                     sub,
                     fetch_start,
-                    chunk_end,
+                    datetime.combine(chunk_end, time.max, timezone.utc),
                     sources=config.sources,
                     features=features,
                 )
@@ -239,7 +257,13 @@ def build_training_panel(
 
     if cache_path is not None:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        panel.to_parquet(cache_path, index=False)
+        with tempfile.NamedTemporaryFile(dir=cache_path.parent, delete=False) as temp:
+            temporary = Path(temp.name)
+        try:
+            panel.to_parquet(temporary, index=False)
+            temporary.replace(cache_path)
+        finally:
+            temporary.unlink(missing_ok=True)
         logger.info("Cached daily panel to %s", cache_path)
 
     return panel  # type: ignore[no-any-return]

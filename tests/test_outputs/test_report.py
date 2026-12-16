@@ -34,10 +34,10 @@ class TestRankAssets:
 
     def test_dominant_hazard_is_named_and_cited(self):
         ranked = rank_assets(_sample_df()).set_index("asset_id")
-        assert ranked.loc["A", "dominant_hazard"] == "Transformer heat aging"
-        assert ranked.loc["A", "dominant_standard"] == "IEEE C57.91"
-        assert ranked.loc["B", "dominant_hazard"] == "Ice loading"
-        assert ranked.loc["B", "dominant_standard"] == "ASCE 7-22 (simplified)"
+        assert ranked.loc["A", "dominant_hazard"] == "Aging sensitivity"
+        assert ranked.loc["A", "dominant_standard"] == "Assumed hotspot rise"
+        assert ranked.loc["B", "dominant_hazard"] == "Icing conditions"
+        assert ranked.loc["B", "dominant_standard"] == "Weather heuristic"
 
     def test_priority_score_in_unit_interval(self):
         ranked = rank_assets(_sample_df())
@@ -91,7 +91,7 @@ def test_dominant_value_matches_dominant_hazard_with_missing_values():
         "feat_ice_loading_risk": [float("nan"), 0.1, 0.2],
     })
     ranked = rank_assets(df).set_index("asset_id")
-    assert ranked.loc["x", "dominant_hazard"] == "Transformer heat aging"
+    assert ranked.loc["x", "dominant_hazard"] == "Aging sensitivity"
     assert ranked.loc["x", "dominant_value"] == 5.0
     assert ranked["dominant_value"].notna().all()
 

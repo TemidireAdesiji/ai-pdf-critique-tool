@@ -42,8 +42,7 @@ class ForecastConfig(BaseModel):
     targets:
         Stress-feature columns to forecast. Default is the single headline
         target ``feat_thermal_aging_factor`` (a per-row Arrhenius function of
-        temperature, where an ML model has the most to add over naive
-        baselines). Add more targets at the cost of more trained models.
+        temperature with an assumed hotspot rise). Add more targets at the cost of more trained models.
     horizon_days:
         Maximum forecast lead time in days. One model is trained per horizon
         ``1..horizon_days`` (direct multi-horizon strategy).
@@ -65,11 +64,10 @@ class ForecastConfig(BaseModel):
         Forecaster family. ``"lightgbm"`` is the trained model; the other two
         are the baselines the model is scored against.
     per_asset:
-        If True, fit one model per asset; otherwise a single global pooled
-        model that generalizes to unseen asset locations (default).
+        Use separate climatology tables per asset. LightGBM fits a pooled model.
     embargo_days:
         Gap in days between train and test in the rolling-origin backtest, so
-        a training target window never overlaps a test predictor window.
+        the last training label precedes the first test origin.
         Defaults to ``horizon_days`` when None.
     climatology_window_years:
         If set, the climatology baseline uses only the most recent N years of
@@ -77,11 +75,11 @@ class ForecastConfig(BaseModel):
     calibrate_intervals:
         If True, conformally calibrate the prediction intervals: hold out the
         most recent ``calibration_days`` as a calibration set, fit on the rest,
-        and adjust the interval so its coverage matches the nominal level.
+        and widen the interval to target nominal coverage.
     calibration_method:
         ``"mondrian"`` (default): a separate width per meteorological season,
-        which keeps the high-stress summer interval on target. ``"normalized"``:
-        locally adaptive width (even overall, but summer under-covered).
+        which targets season-specific coverage. ``"normalized"``:
+        locally adaptive width.
         ``"constant"``: a single additive width per horizon.
     calibration_days:
         Size of the held-out calibration window. Should span a full seasonal
@@ -135,6 +133,13 @@ class ForecastConfig(BaseModel):
             raise ValueError("At least one forecast target is required.")
         return value
 
+    @field_validator("lags", "rolling_windows")
+    @classmethod
+    def _valid_offsets(cls, value: list[int]) -> list[int]:
+        if not value or min(value) < 1 or len(set(value)) != len(value):
+            raise ValueError("Use distinct positive day offsets.")
+        return value
+
     @field_validator("quantiles")
     @classmethod
     def _quantiles_include_median(cls, value: list[float]) -> list[float]:
@@ -142,12 +147,14 @@ class ForecastConfig(BaseModel):
             raise ValueError("Quantiles must lie strictly between 0 and 1.")
         if 0.5 not in value:
             raise ValueError("Quantiles must include 0.5 (the point forecast).")
+        if any(abs(q * 100 - round(q * 100)) > 1e-8 for q in value) or len(set(value)) != len(value):
+            raise ValueError("Quantiles must be distinct whole percentiles.")
         return sorted(value)
 
     @property
     def effective_embargo_days(self) -> int:
         """Embargo gap, defaulting to the max horizon when unset."""
-        return self.horizon_days if self.embargo_days is None else self.embargo_days
+        return max(self.horizon_days, self.embargo_days or 0)
 
     @property
     def min_inference_history_days(self) -> int:

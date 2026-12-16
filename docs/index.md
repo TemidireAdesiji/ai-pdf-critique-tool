@@ -2,9 +2,9 @@
 
 **Climate data, grid-ready.**
 
-climagrid is an open-source Python toolkit that converts public NOAA, NASA, USDA, and U.S. Forest Service environmental data into standardized, standards-based environmental stress features for grid equipment, ready to feed into any maintenance model, spreadsheet, or resilience workflow.
+ClimaGrid is an open-source dashboard and Python toolkit for screening weather exposure at electric utility assets. It combines public or locally supplied observations with an equipment register.
 
-Built for rural electric cooperatives and municipal utilities serving approximately 42 million Americans in underserved and high-risk service territories.
+Utility engineers and maintenance planners can work in the browser with the [Operations dashboard](operations.md). Start with the sample cooperative or bring an equipment register and local weather observations.
 
 ```{code-block} python
 import climagrid
@@ -25,9 +25,7 @@ df = climagrid.run(
 
 ## Why climagrid?
 
-Electric utilities, especially small rural cooperatives, need to understand the environmental stress that weather places on their aging equipment. The raw inputs exist across several free government APIs, but translating them into standards-based, ML-ready features requires domain knowledge spanning meteorology, power systems engineering, and geospatial data processing.
-
-climagrid handles that translation in one place, under an Apache 2.0 license, with no API keys required for the default data sources. It produces interpretable stress scores grounded in published IEEE and ASCE standards; turning those into failure predictions requires a utility's own failure records and is out of scope (see [Validation Notes](validation_notes.md)).
+Small utilities can review the inputs behind inspection candidates, use the results alongside an existing GIS and evaluate the method using fictional equipment. Start with the [independent evaluation](evaluation.md). The [engineering audit](engineering_audit.md) distinguishes weather indicators from design calculations and explains how missing data affects the results.
 
 ---
 
@@ -38,6 +36,10 @@ climagrid handles that translation in one place, under an Apache 2.0 license, wi
 :caption: User Guide
 
 getting_started
+operations
+public_demo
+evaluation
+engineering_audit
 data_sources
 schema
 forecasting

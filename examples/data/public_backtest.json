@@ -1,0 +1,52 @@
+{
+  "input_sha256": "eff8e99122b1275bf8311c7c7468dc52123cb31250b2a72f9fbe616a91402378",
+  "incomplete_days": 0,
+  "packages": {
+    "numpy": "2.4.5",
+    "pandas": "3.0.3",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.9.1",
+    "climagrid": "0.3.0"
+  },
+  "config": {
+    "targets": [
+      "feat_thermal_aging_factor"
+    ],
+    "horizon_days": 7,
+    "daily_agg": "max",
+    "history_years": 15,
+    "lags": [
+      1,
+      2,
+      3,
+      7,
+      14,
+      30
+    ],
+    "rolling_windows": [
+      7,
+      30
+    ],
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "model": "lightgbm",
+    "per_asset": true,
+    "embargo_days": null,
+    "climatology_window_years": null,
+    "calibrate_intervals": false,
+    "calibration_method": "mondrian",
+    "calibration_days": 365,
+    "sources": [
+      "nasa_power"
+    ],
+    "n_jobs": 1,
+    "n_estimators": 80,
+    "num_leaves": 31,
+    "learning_rate": 0.05,
+    "random_state": 42,
+    "cache_dir": null
+  }
+}

@@ -46,21 +46,18 @@ def rolling_origin_splits(
     horizon (so a training target at ``t + H`` never reaches a test origin).
     """
     unique_dates = sorted({pd.Timestamp(d) for d in dates})
-    n = len(unique_dates)
-    embargo = config.effective_embargo_days
-
+    if n_splits <= 0 or test_size_days <= 0:
+        raise ValueError("Fold count and test window must be positive.")
+    if not unique_dates:
+        return []
+    embargo = pd.Timedelta(days=config.effective_embargo_days)
+    window = pd.Timedelta(days=test_size_days)
     splits: list[tuple[set[pd.Timestamp], set[pd.Timestamp]]] = []
     for k in range(n_splits):
-        test_end_idx = n - (n_splits - 1 - k) * test_size_days
-        test_start_idx = test_end_idx - test_size_days
-        train_end_idx = test_start_idx - embargo
-        if test_start_idx <= 0 or train_end_idx <= 0:
-            logger.warning(
-                "Skipping fold %d: not enough history for the requested split.", k
-            )
-            continue
-        train_dates = set(unique_dates[:train_end_idx])
-        test_dates = set(unique_dates[test_start_idx:test_end_idx])
+        end = unique_dates[-1] - (n_splits - k - 1) * window
+        start = end - window + pd.Timedelta(days=1)
+        train_dates = {day for day in unique_dates if day < start - embargo}
+        test_dates = {day for day in unique_dates if start <= day <= end}
         if train_dates and test_dates:
             splits.append((train_dates, test_dates))
     return splits
@@ -96,9 +93,8 @@ def evaluate(
     ``skill_vs_persistence_events`` is the skill computed on only the active
     rows (where the actual value exceeds ``event_threshold``), and
     ``event_fraction`` is their share. For mostly-zero, sparse targets (e.g.
-    ice loading) the all-rows skill is inflated by the easy zero stretches; the
-    event-conditioned skill reflects how well the model predicts the rare
-    events that matter, and is the honest basis for a deploy decision.
+    icing conditions) this subset helps examine missed events. It excludes
+    false positives, so inspect all-row performance as well.
     """
     quantiles = config.quantiles
     q_cols = quantile_column_names(config)
@@ -127,7 +123,7 @@ def evaluate(
 
             for h in range(1, config.horizon_days + 1):
                 actual = test[f"y_h{h}"]
-                valid = actual.notna().to_numpy()
+                valid = (np.isfinite(actual) & np.isfinite(test["y_t"])).to_numpy()
                 if valid.sum() == 0:
                     continue
                 test_h = test[valid]
@@ -142,7 +138,14 @@ def evaluate(
                     left_on=["asset_id", "date"],
                     right_on=["asset_id", "origin_date"],
                     how="left",
+                    validate="one_to_one",
                 )
+                # Compare identical origins across model, persistence and climatology.
+                paired = np.isfinite(merged[q_cols].to_numpy(dtype=float)).all(axis=1) & np.isfinite(y_clim)
+                if not paired.any():
+                    continue
+                merged = merged.loc[paired]
+                y_true, y_pers, y_clim = y_true[paired], y_pers[paired], y_clim[paired]
                 p50 = merged["p50"].to_numpy(dtype=float)
                 p_low = merged[low_col].to_numpy(dtype=float)
                 p_high = merged[high_col].to_numpy(dtype=float)
@@ -160,7 +163,7 @@ def evaluate(
                     )
                 else:
                     skill_events = float("nan")
-                coverage = float(np.mean((y_true >= p_low) & (y_true <= p_high)))
+                coverage = float(np.mean((y_true >= p_low) & (y_true <= p_high))) if len(q_cols) > 1 else float("nan")
                 pinball = float(
                     np.mean(
                         [
@@ -176,6 +179,10 @@ def evaluate(
                         "target": target,
                         "horizon_day": h,
                         "n": int(len(y_true)),
+                        "n_excluded": len(test) - len(y_true),
+                        "n_events": int(event.sum()),
+                        "test_start": str(min(test_dates).date()),
+                        "test_end": str(max(test_dates).date()),
                         "mae": float(np.mean(np.abs(p50 - y_true))),
                         "rmse": float(np.sqrt(mse_model)),
                         "mae_persistence": float(np.mean(np.abs(y_pers - y_true))),

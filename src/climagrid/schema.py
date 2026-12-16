@@ -46,7 +46,7 @@ NOAA_HRRR_COLUMNS: list[ColumnSpec] = [
     ColumnSpec(name="hrrr_wind_speed_10m",        dtype="float64", units="m/s",     description="10-metre wind speed (magnitude)",            source="noaa_hrrr"),
     ColumnSpec(name="hrrr_wind_direction_10m",    dtype="float64", units="degrees", description="10-metre wind direction (met convention)",   source="noaa_hrrr"),
     ColumnSpec(name="hrrr_relative_humidity_2m",  dtype="float64", units="%",       description="2-metre relative humidity",                  source="noaa_hrrr"),
-    ColumnSpec(name="hrrr_precipitation_rate",    dtype="float64", units="mm/hr",   description="Hourly accumulated precipitation",           source="noaa_hrrr"),
+    ColumnSpec(name="hrrr_precipitation_rate",    dtype="float64", units="mm/hr",   description="Precipitation rate from HRRR PRATE",           source="noaa_hrrr"),
     ColumnSpec(name="hrrr_solar_irradiance_ghi",  dtype="float64", units="W/m²",    description="Downward short-wave radiation at surface",   source="noaa_hrrr"),
     ColumnSpec(name="hrrr_snow_depth",            dtype="float64", units="m",       description="Snow depth at surface",                      source="noaa_hrrr"),
 ]
@@ -60,7 +60,7 @@ NASA_POWER_COLUMNS: list[ColumnSpec] = [
     ColumnSpec(name="nasa_wind_speed_10m",        dtype="float64", units="m/s",  description="10-metre wind speed",                           source="nasa_power"),
     ColumnSpec(name="nasa_solar_irradiance_ghi",  dtype="float64", units="W/m²", description="Global horizontal irradiance",                  source="nasa_power"),
     ColumnSpec(name="nasa_relative_humidity_2m",  dtype="float64", units="%",    description="Relative humidity at 2 m",                      source="nasa_power"),
-    ColumnSpec(name="nasa_precipitation",         dtype="float64", units="mm",   description="Precipitation (daily or sub-daily)",            source="nasa_power"),
+    ColumnSpec(name="nasa_precipitation",         dtype="float64", units="mm/h", description="Hourly precipitation",            source="nasa_power"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -80,9 +80,9 @@ NOAA_NCEI_COLUMNS: list[ColumnSpec] = [
 # ---------------------------------------------------------------------------
 
 USDA_NRCS_COLUMNS: list[ColumnSpec] = [
-    ColumnSpec(name="nrcs_soil_moisture_pct",     dtype="float64", units="%",   description="Volumetric soil moisture (nearest SCAN station)", source="usda_nrcs"),
-    ColumnSpec(name="nrcs_soil_temperature",      dtype="float64", units="°C",  description="Soil temperature at 2-inch depth",                source="usda_nrcs"),
-    ColumnSpec(name="nrcs_snow_water_equivalent", dtype="float64", units="mm",  description="Snow water equivalent (nearest SNOTEL)",          source="usda_nrcs"),
+    ColumnSpec(name="nrcs_soil_moisture_pct",     dtype="float64", units="%",   description="Mean moisture across returned sensors", source="usda_nrcs"),
+    ColumnSpec(name="nrcs_soil_temperature",      dtype="float64", units="°C",  description="Mean temperature across returned sensor depths",                source="usda_nrcs"),
+    ColumnSpec(name="nrcs_snow_water_equivalent", dtype="float64", units="mm",  description="Snow water equivalent",          source="usda_nrcs"),
     ColumnSpec(name="nrcs_station_distance_km",   dtype="float64", units="km",  description="Distance from asset to nearest NRCS station",     source="usda_nrcs"),
 ]
 
@@ -92,7 +92,7 @@ USDA_NRCS_COLUMNS: list[ColumnSpec] = [
 
 USFS_WFIGS_COLUMNS: list[ColumnSpec] = [
     ColumnSpec(name="wfigs_nearest_fire_km",      dtype="float64", units="km",  description="Distance to nearest active fire perimeter edge", source="usfs_wfigs"),
-    ColumnSpec(name="wfigs_fire_active",          dtype="bool",    units="n/a",   description="True if the nearest fire was uncontained at the end of the period", source="usfs_wfigs"),
+    ColumnSpec(name="wfigs_fire_active",          dtype="bool",    units="n/a",   description="True if uncontained at the sample time when timing is available", source="usfs_wfigs"),
     ColumnSpec(name="wfigs_fire_area_ha",         dtype="float64", units="ha",  description="Area of nearest active fire in hectares",         source="usfs_wfigs"),
 ]
 
@@ -101,13 +101,13 @@ USFS_WFIGS_COLUMNS: list[ColumnSpec] = [
 # ---------------------------------------------------------------------------
 
 FEATURE_COLUMNS: list[ColumnSpec] = [
-    ColumnSpec(name="feat_thermal_aging_factor",   dtype="float64", units="per-unit", description="Arrhenius FAA relative to 110°C reference (IEEE C57.91)",  source="feature"),
+    ColumnSpec(name="feat_thermal_aging_factor",   dtype="float64", units="per-unit", description="Arrhenius sensitivity relative to 110°C with assumed rise",  source="feature"),
     ColumnSpec(name="feat_heat_hours_above_35c",   dtype="float64", units="hours",    description="Cumulative hours with temperature > 35°C in rolling window", source="feature"),
-    ColumnSpec(name="feat_freeze_thaw_cycles",     dtype="float64", units="count",    description="Freeze-thaw transition count over the rolling window",       source="feature"),
-    ColumnSpec(name="feat_ice_loading_risk",       dtype="float64", units="0-1",      description="Normalized ice accretion risk (simplified, ASCE 7-22 based)", source="feature"),
-    ColumnSpec(name="feat_soil_saturation_index",  dtype="float64", units="0-1",      description="Normalized soil saturation proxy for ground stability",      source="feature"),
+    ColumnSpec(name="feat_freeze_thaw_cycles",     dtype="float64", units="count",    description="Half the number of observed adjacent freeze-thaw crossings",       source="feature"),
+    ColumnSpec(name="feat_ice_loading_risk",       dtype="float64", units="0-1",      description="Icing weather heuristic, dimensionless", source="feature"),
+    ColumnSpec(name="feat_soil_saturation_index",  dtype="float64", units="0-1",      description="Relative moisture or rolling rainfall proxy",      source="feature"),
     ColumnSpec(name="feat_wildfire_proximity",     dtype="float64", units="0-1",      description="Normalized wildfire proximity score (0 = far, 1 = adjacent)", source="feature"),
-    ColumnSpec(name="feat_conductor_sag_index",    dtype="float64", units="0-1",      description="Normalized thermal sag index (IEEE 738 simplified)",         source="feature"),
+    ColumnSpec(name="feat_conductor_sag_index",    dtype="float64", units="0-1",      description="Weather-only line heating proxy, dimensionless",         source="feature"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -131,6 +131,17 @@ def validate_dataframe(df: pd.DataFrame, required_sources: list[str] | None = No
     """Return a list of validation errors (empty = valid)."""
     errors: list[str] = []
 
+    for source in required_sources or []:
+        present = [spec.name for spec in ALL_COLUMNS if spec.source == source and spec.name in df]
+        if not present or not df[present].notna().any().any():
+            errors.append(f"No usable columns from required source: {source}")
+    if {"asset_id", "timestamp"}.issubset(df) and df.duplicated(["asset_id","timestamp"]).any():
+        errors.append("Duplicate asset_id and timestamp.")
+    if "timestamp" in df and str(getattr(df["timestamp"].dtype, "tz", None)) != "UTC":
+        errors.append("timestamp must be a timezone-aware UTC datetime.")
+    for coordinate, limit in [("lat", 90), ("lon", 180)]:
+        if coordinate in df and not pd.to_numeric(df[coordinate], errors="coerce").between(-limit, limit).all():
+            errors.append(f"{coordinate} outside WGS84 bounds.")
     # Check non-nullable index columns
     for spec in INDEX_COLUMNS:
         if spec.name not in df.columns:
