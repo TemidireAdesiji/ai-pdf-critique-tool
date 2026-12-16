@@ -1,6 +1,6 @@
 # Independent evaluation and GIS exchange
 
-A reviewer can test the calculation, inspect the GIS output and record a decision with the supplied fictional equipment. The exercise uses files and an isolated browser session. It requires no access to a utility network, account, license server or live weather service. Follow local software and data policies when choosing where to run it.
+A reviewer can test the calculation, inspect the GIS output and record a decision using the supplied synthetic reference cases. The locations, equipment and observations do not represent actual utility infrastructure or operational records. The exercise uses files and an isolated browser session. It requires no access to a utility network, account, license server or live weather service. Follow local software and data policies when choosing where to run it.
 
 ## Browser walkthrough
 
@@ -55,3 +55,7 @@ Keep equipment identity, network connectivity, work authorization and customer i
 | Prospective trial | Freeze thresholds and a time window before looking at outcomes. Record review capacity, candidates, independent field observations and reasons for overrides | Inputs or labels depend on information unavailable at the decision time |
 
 Record reviewer, date, discrepancies, reproducible steps, severity, resolution and disposition. The reviewer can share only the synthetic case ID, software version and discrepancy. Use the [public forecast replay](validation_notes.md) for a separate statistical exercise. Real-world performance evaluation should compare a fixed-capacity shortlist with current practice and simple weather thresholds, sample unflagged sites too, and account for site clustering, season, load and missing inspections. Retain utility data inside the approved environment.
+
+## Technical feedback and pilot inquiries
+
+Send a sanitized summary to [temidire_adesiji@brown.edu](mailto:temidire_adesiji@brown.edu). Include only synthetic examples. ClimaGrid is an independent open-source project. Use of a Brown University email address does not imply university sponsorship or endorsement.

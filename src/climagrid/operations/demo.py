@@ -1,6 +1,6 @@
 """Reproducible, offline Central Washington cooperative scenario.
 
-All asset locations, names and hourly observations below are fictional. Real
+All asset locations, names and hourly observations below are synthetic. Real
 town names supply geographic context. No network data or real utility registry
 is used. A deterministic weather sequence can be replayed at any time.
 """
@@ -14,7 +14,7 @@ from climagrid.operations.analytics import Record, analyze_assets
 
 DEMO_ORIGIN = datetime(2025, 8, 18, tzinfo=timezone.utc)
 HISTORY_DAYS = 30
-# Fictional crew decisions for the scenario, saved separately in each demo session.
+# Synthetic inspection decisions for the scenario, saved separately in each demo session.
 DEMO_INSPECTIONS = (
     (
         "TL-125",

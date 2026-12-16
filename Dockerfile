@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-LABEL maintainer="Temidire Adesiji <temidireadesiji@gmail.com>" \
+LABEL maintainer="Temidire Adesiji <temidire_adesiji@brown.edu>" \
       description="climagrid — climate data, grid-ready" \
       license="Apache-2.0"
 

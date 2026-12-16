@@ -46,3 +46,19 @@ for (const width of [390, 768]) {
     }
   })
 }
+
+test('methodology offers sanitized feedback and pilot email drafts', async ({ page }) => {
+  await page.goto('/#methodology')
+  await expect(page.getByText(/do not represent actual utility infrastructure/)).toBeVisible()
+  for (const [name, subject, guidance] of [
+    ['Email feedback', 'ClimaGrid engineering feedback', 'Exclude all utility data.'],
+    ['Request a pilot', 'ClimaGrid controlled pilot', 'without sensitive data.'],
+  ]) {
+    const href = await page.getByRole('link', { name, exact: true }).getAttribute('href')
+    const draft = new URL(href!)
+    expect(draft.protocol).toBe('mailto:')
+    expect(draft.pathname).toBe('temidire_adesiji@brown.edu')
+    expect(draft.searchParams.get('subject')).toBe(subject)
+    expect(draft.searchParams.get('body')).toContain(guidance)
+  }
+})

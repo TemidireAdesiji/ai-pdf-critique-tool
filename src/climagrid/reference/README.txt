@@ -1,5 +1,6 @@
 ClimaGrid independent arithmetic checks · daily-exposure-v1
-All six sites and all weather values are synthetic. No utility data is required.
+The six synthetic reference cases do not represent actual utility infrastructure
+or operational records. No utility data is required.
 
 1. Open expected.csv in a text editor. Work through each calculation using
    weather.csv. Treat IDs as text and timestamps as hour starts in UTC.

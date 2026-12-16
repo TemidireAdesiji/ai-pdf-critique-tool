@@ -10,7 +10,7 @@
 
 Do not open a public GitHub issue for security vulnerabilities.
 
-Email **temidireadesiji@gmail.com** with:
+Email **temidire_adesiji@brown.edu** with:
 - A description of the vulnerability
 - Steps to reproduce
 - Potential impact

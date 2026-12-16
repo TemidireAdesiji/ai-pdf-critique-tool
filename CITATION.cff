@@ -7,7 +7,7 @@ abstract: >
 authors:
   - family-names: Adesiji
     given-names: Temidire
-    email: temidireadesiji@gmail.com
+    email: temidire_adesiji@brown.edu
 repository-code: "https://github.com/TemidireAdesiji/climagrid"
 url: "https://climagrid.readthedocs.io"
 license: Apache-2.0

@@ -1,6 +1,6 @@
 # Operations dashboard
 
-ClimaGrid gives a maintenance planner a geographic view of equipment exposure, the evidence behind each inspection priority, and a report to bring to a planning meeting. The demonstration uses fictional equipment and weather. You can explore the entire workflow before sharing any utility records.
+ClimaGrid gives a maintenance planner a geographic view of equipment exposure, the evidence behind each inspection priority, and a report to bring to a planning meeting. The interactive utility demonstration uses synthetic equipment, weather and inspection data. These data do not represent actual utility infrastructure or operational records.
 
 ![ClimaGrid operations dashboard showing the synthetic Cascade Electric territory, inspection queue and stress outlook](assets/operations-overview.png)
 
@@ -46,7 +46,7 @@ climagrid-dashboard --local-workspace
 
 To use a GIS export, select a WGS84 Point GeoJSON file and choose its stable ID property. Keep the same key in the weather file. **Reports → Export GeoJSON** returns a layer with daily scores, timing and coverage. It omits field notes. The [file contract](evaluation.md) describes supported fields, coordinate order and reconciliation checks.
 
-Use an equipment CSV with a header row and one record per asset. Use a stable `asset_id` from the utility's inventory system and WGS84 decimal degrees. West longitudes are negative in the continental United States. The following equipment is fictional.
+Use an equipment CSV with a header row and one record per asset. Use a stable `asset_id` from the utility's inventory system and WGS84 decimal degrees. West longitudes are negative in the continental United States. The example below uses synthetic equipment data.
 
 ```text
 asset_id,lat,lon,asset_type,name,area

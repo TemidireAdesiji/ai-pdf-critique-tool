@@ -36,4 +36,4 @@ As the contributor base grows, governance will evolve toward a Steering Committe
 
 ## Security
 
-Report security issues privately to temidireadesiji@gmail.com. Do not open public issues for security vulnerabilities. We aim to acknowledge reports within 48 hours and provide a resolution timeline within 5 business days. See [SECURITY.md](SECURITY.md) for the full policy.
+Report security issues privately to temidire_adesiji@brown.edu. Do not open public issues for security vulnerabilities. We aim to acknowledge reports within 48 hours and provide a resolution timeline within 5 business days. See [SECURITY.md](SECURITY.md) for the full policy.

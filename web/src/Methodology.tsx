@@ -13,6 +13,8 @@ import { ReferenceChecks } from './ReferenceChecks'
 import type { Workspace } from './types'
 import { PageHeading } from './ui'
 
+const contact = 'temidire_adesiji@brown.edu'
+
 const indicators = [
   {
     icon: ThermometerSun,
@@ -96,7 +98,7 @@ export function Methodology({ data }: { data: Workspace }) {
             <dt>Equipment</dt>
             <dd>
               {data.mode === 'demo'
-                ? '48 fictional assets in central Washington'
+                ? '48 representative assets in central Washington'
                 : 'Imported utility register'}
             </dd>
             <dt>Environmental history</dt>
@@ -109,7 +111,8 @@ export function Methodology({ data }: { data: Workspace }) {
             <dd>{data.forecast_method}</dd>
           </dl>
           <p>
-            The demonstration is a reproducible weather scenario. A utility can import forecast
+            The demonstration uses synthetic data that do not represent actual utility infrastructure
+            or operational records. A utility can import forecast
             inputs, or use the seven-day persistence baseline from its most recent scores. Neither
             method supplies calibrated prediction intervals.
           </p>
@@ -146,6 +149,10 @@ export function Methodology({ data }: { data: Workspace }) {
             Asset-level failure, loading and maintenance records are needed to validate a
             utility-specific reliability model.
           </p>
+          <p>
+            ClimaGrid is an independent open-source project. The contact address does not imply
+            sponsorship or endorsement by Brown University.
+          </p>
           <div className="resource-links">
             <a
               href="https://github.com/TemidireAdesiji/climagrid/blob/main/docs/validation_notes.md"
@@ -165,10 +172,10 @@ export function Methodology({ data }: { data: Workspace }) {
               <Layers3 size={13} />
               Apache 2.0 source <ExternalLink size={12} />
             </a>
-            <a href="mailto:temidireadesiji@gmail.com?subject=ClimaGrid%20engineering%20feedback&amp;body=Synthetic%20case%20ID%3A%0AExpected%3A%0AObserved%3A%0ALimitations%3A%0AExclude%20all%20utility%20data.">
+            <a href={`mailto:${contact}?subject=ClimaGrid%20engineering%20feedback&body=Synthetic%20case%20ID%3A%0AExpected%3A%0AObserved%3A%0ALimitations%3A%0AExclude%20all%20utility%20data.`}>
               Email feedback
             </a>
-            <a href="mailto:temidireadesiji@gmail.com?subject=ClimaGrid%20controlled%20pilot&amp;body=Please%20describe%20your%20objective%20without%20sensitive%20data.">
+            <a href={`mailto:${contact}?subject=ClimaGrid%20controlled%20pilot&body=Please%20describe%20your%20objective%20without%20sensitive%20data.`}>
               Request a pilot
             </a>
             <a href="/maps/SOURCES.txt" target="_blank" rel="noreferrer">

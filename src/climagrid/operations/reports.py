@@ -42,7 +42,7 @@ def _cell(value) -> str:
 
 def _source(snapshot: dict) -> str:
     return (
-        "Synthetic demonstration"
+        "Synthetic demonstration data. No actual utility infrastructure or operational records."
         if snapshot["mode"] == "demo"
         else "Utility inventory and attributed weather inputs"
     )

@@ -25,7 +25,7 @@ df = climagrid.run(
 
 ## Why climagrid?
 
-Small utilities can review the inputs behind inspection candidates, use the results alongside an existing GIS and evaluate the method using fictional equipment. Start with the [independent evaluation](evaluation.md). The [engineering audit](engineering_audit.md) distinguishes weather indicators from design calculations and explains how missing data affects the results.
+Small utilities can review the inputs behind inspection candidates, use the results alongside an existing GIS and evaluate the method using synthetic equipment data. Start with the [independent evaluation](evaluation.md). The [engineering audit](engineering_audit.md) distinguishes weather indicators from design calculations and explains how missing data affects the results.
 
 ---
 

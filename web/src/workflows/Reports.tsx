@@ -92,7 +92,7 @@ export function Reports({ data, onAsset }: ViewProps) {
               <div>
                 <dt>Weather inputs</dt>
                 <dd>
-                  {data.mode === 'demo' ? 'Synthetic demonstration' : 'Utility workspace records'}
+                  {data.mode === 'demo' ? 'Synthetic demonstration data' : 'Utility workspace records'}
                 </dd>
               </div>
             </dl>
@@ -218,7 +218,7 @@ export function Reports({ data, onAsset }: ViewProps) {
           )}
           <div className="paper-note">
             <FileText size={14} />
-            {data.mode === 'demo' ? 'Synthetic demonstration' : 'Utility workspace'} · Environmental
+            {data.mode === 'demo' ? 'Synthetic demonstration data' : 'Utility workspace'} · Environmental
             screening
           </div>
         </section>
