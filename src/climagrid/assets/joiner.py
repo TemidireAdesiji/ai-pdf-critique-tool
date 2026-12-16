@@ -20,8 +20,7 @@ class AssetEnvironmentJoiner:
     """
     Joins time-series environmental data to utility asset point locations.
 
-    Strategy: nearest-neighbor match in Euclidean lat/lon space (valid for
-    small regions, <500 km extents). For large extents consider haversine.
+    Nearest point on a sphere using unit vectors and great-circle distances.
 
     Parameters
     ----------
@@ -40,6 +39,8 @@ class AssetEnvironmentJoiner:
     """
 
     def __init__(self, max_distance_km: float = 100.0):
+        if not np.isfinite(max_distance_km) or max_distance_km < 0:
+            raise ValueError("Join distance must be finite and nonnegative.")
         self._max_distance_km = max_distance_km
 
     def join(
@@ -79,16 +80,15 @@ class AssetEnvironmentJoiner:
 
         # Build KD-tree from unique environmental grid points
         env_points = env_df[["lat", "lon"]].drop_duplicates().reset_index(drop=True)
-        tree = cKDTree(env_points[["lat", "lon"]].values)
+        def unit_vectors(points: pd.DataFrame) -> np.ndarray:
+            lat, lon = np.radians(points[["lat", "lon"]].to_numpy(dtype=float)).T
+            return np.column_stack((np.cos(lat)*np.cos(lon), np.cos(lat)*np.sin(lon), np.sin(lat)))
 
-        asset_lats = assets["lat"].values
-        asset_lons = assets["lon"].values
-        asset_coords = np.column_stack([asset_lats, asset_lons])
-
-        # Query nearest grid point for each asset
-        distances_deg, indices = tree.query(asset_coords, k=1)
-        # Rough conversion: 1 degree ≈ 111 km
-        distances_km = distances_deg * 111.0
+        if time_col in env_df and env_df.duplicated(["lat","lon",time_col]).any():
+            raise ValueError("Multiple samples at the same location and timestamp.")
+        tree = cKDTree(unit_vectors(env_points))
+        chords, indices = tree.query(unit_vectors(assets))
+        distances_km = 2 * 6371.0088 * np.arcsin(np.clip(chords / 2, 0, 1))
 
         # Warn about far matches
         too_far = distances_km > self._max_distance_km
@@ -113,13 +113,13 @@ class AssetEnvironmentJoiner:
             if c not in {"lat", "lon", time_col}
         ]
 
-        for i, row in assets.iterrows():
+        for i, (_, row) in enumerate(assets.iterrows()):
             asset_id = row["asset_id"]
             asset_lat = row["lat"]
             asset_lon = row["lon"]
 
-            nn_lat = nearest_lats[list(assets.index).index(i) if i in assets.index else i]
-            nn_lon = nearest_lons[list(assets.index).index(i) if i in assets.index else i]
+            nn_lat = nearest_lats[i]
+            nn_lon = nearest_lons[i]
 
             env_slice = env_df[
                 (env_df["lat"] == nn_lat) & (env_df["lon"] == nn_lon)
@@ -129,7 +129,7 @@ class AssetEnvironmentJoiner:
             env_slice["lat"] = asset_lat
             env_slice["lon"] = asset_lon
 
-            if distances_km[list(assets.index).index(i) if i in assets.index else i] > self._max_distance_km:
+            if distances_km[i] > self._max_distance_km:
                 for col in env_value_cols:
                     env_slice[col] = float("nan")
 

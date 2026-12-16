@@ -50,7 +50,7 @@ class ImportProblem(ValueError):
 def _number(value: str, label: str, lo: float, hi: float) -> float:
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):
         raise ImportProblem(f"{label} must be a number.") from None
     if not math.isfinite(number) or not lo <= number <= hi:
         raise ImportProblem(f"{label} must be between {lo:g} and {hi:g}.")
@@ -58,7 +58,7 @@ def _number(value: str, label: str, lo: float, hi: float) -> float:
 
 
 def _field(value: str, label: str, limit: int) -> str:
-    if len(value) > limit or any(ord(char) < 32 for char in value):
+    if len(value) > limit or any(ord(char) < 32 or 0xD800 <= ord(char) <= 0xDFFF for char in value):
         raise ImportProblem(f"{label} must be one line of at most {limit} characters.")
     return value
 

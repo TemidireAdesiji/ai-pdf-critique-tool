@@ -1,7 +1,7 @@
 """
-NOAA NCEI ISD adapter: Integrated Surface Database hourly observations.
+NOAA NCEI CDO adapter for GHCN daily summaries.
 
-Fetches hourly surface station data (temperature, wind, precipitation,
+Fetches daily surface station summaries (temperature, wind, precipitation,
 humidity) from NOAA's Climate Data Online API. Free API key required:
 https://www.ncdc.noaa.gov/cdo-web/token
 
@@ -11,6 +11,7 @@ Docs: https://www.ncdc.noaa.gov/cdo-web/webservices/v2
 from __future__ import annotations
 
 import os
+import warnings
 from datetime import datetime
 
 import pandas as pd
@@ -36,17 +37,17 @@ _DATASET = "GHCND"
 
 class NceiAdapter(BaseEnvironmentalSource):
     """
-    Fetches hourly surface observations from NOAA NCEI CDO API.
+    Fetches daily station summaries from NOAA NCEI CDO API.
 
-    Finds the nearest NCEI station within the bounding box and returns
-    its hourly observation record for the requested time range.
+    Finds the highest-coverage returned NCEI station within the bounding box and returns
+    its daily record for the requested time range.
 
     Parameters
     ----------
     api_token:
         NOAA CDO API token. If None, reads from NOAA_CDO_TOKEN env var.
     radius_km:
-        Search radius for finding the nearest station (default 50 km).
+        Search radius for candidate stations (default 50 km).
     """
 
     def __init__(
@@ -75,7 +76,7 @@ class NceiAdapter(BaseEnvironmentalSource):
         start_dt: datetime,
         end_dt: datetime,
     ) -> pd.DataFrame:
-        """Find and fetch the nearest station to each asset location."""
+        """Find and fetch the station with highest returned coverage near each asset."""
         return self._fetch_points_via_bbox(points, start_dt, end_dt, self._radius_km)
 
     def fetch(
@@ -113,7 +114,8 @@ class NceiAdapter(BaseEnvironmentalSource):
             )
             resp.raise_for_status()
             data = resp.json()
-        except Exception:
+        except requests.RequestException as exc:
+            warnings.warn(f"NCEI station search failed ({type(exc).__name__}).", RuntimeWarning, stacklevel=2)
             return None
 
         results = data.get("results", [])
@@ -147,13 +149,17 @@ class NceiAdapter(BaseEnvironmentalSource):
             )
             resp.raise_for_status()
             data = resp.json()
-        except Exception:
+        except requests.RequestException as exc:
+            warnings.warn(f"NCEI daily retrieval failed ({type(exc).__name__}).", RuntimeWarning, stacklevel=2)
             return pd.DataFrame({"lat": [lat], "lon": [lon], "timestamp": [start_dt]})
 
         results = data.get("results", [])
         if not results:
             return pd.DataFrame({"lat": [lat], "lon": [lon], "timestamp": [start_dt]})
 
+        total = data.get("metadata", {}).get("resultset", {}).get("count", len(results))
+        if total > len(results):
+            raise ValueError("NCEI truncated the daily series. Request a shorter period.")
         raw = pd.DataFrame(results)
         raw["timestamp"] = pd.to_datetime(raw["date"], utc=True)
 

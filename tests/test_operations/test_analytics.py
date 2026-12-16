@@ -93,10 +93,10 @@ def test_only_overhead_lines_get_sag_and_ice():
     ]
     transformer, line = analyze_assets(assets, rows)["assets"]
     assert transformer["score"] is None
-    assert line["score"] == 100 and line["driver"] == "Conductor sag"
-    assert line["standard"].startswith("IEEE 738")
+    assert line["score"] == 100 and line["driver"] == "Line heating"
+    assert line["standard"] == "Weather-only heating proxy"
     rows[1].update(temperature_c=0, precip_mm_h=5, wind_m_s=20, solar_w_m2=0)
-    assert analyze_assets(assets, rows)["assets"][1]["driver"] == "Ice loading"
+    assert analyze_assets(assets, rows)["assets"][1]["driver"] == "Icing conditions"
 
 
 def test_seven_day_scenario_has_its_own_weather_and_dates():

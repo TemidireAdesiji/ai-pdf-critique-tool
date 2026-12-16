@@ -1,10 +1,8 @@
 # Forecasting
 
-climagrid's forecasting module predicts each asset's **daily stress features N days ahead**, with prediction intervals, so a maintenance team gets lead time to schedule inspections before a stress peak.
+The optional Python model forecasts daily environmental features. Typical inputs are recent site history, calendar terms and location. Its default seven-day horizon describes the time from the last usable observation day. Check each forecast origin against the decision time. Publication delays can consume much of that lead.
 
-```{important}
-These are forecasts of environmental **stress**, not equipment failure. climagrid does not predict failures (see [Validation Notes](validation_notes.md)). A forecast says "this transformer's heat-aging stress is likely to climb over the next week"; it does not say the transformer will fail.
-```
+The [dashboard](operations.md) separately screens supplied future weather or repeats the latest score. Its demonstration uses a synthetic scenario. Neither the dashboard outlook nor the statistical model predicts equipment failures. See the [public backtest](validation_notes.md).
 
 ## Install
 
@@ -28,7 +26,7 @@ forecast = climagrid.forecast(
 print(forecast.head())
 ```
 
-It fetches only the recent ~30 days each model needs, so serving is fast.
+**Load only trusted models.** A joblib file can execute arbitrary code. Keep the manifest and all model files in a protected directory. The default request ends on the previous UTC day. Late or incomplete data may leave an older forecast origin or omit a site.
 
 The result is long form, one row per `(asset_id, origin_date, target, horizon_day)`:
 
@@ -40,10 +38,9 @@ The result is long form, one row per `(asset_id, origin_date, target, horizon_da
 | `horizon_day` | Lead time in days (1..H) |
 | `target` | Stress feature being forecast |
 | `p10` / `p50` / `p90` | 10th / 50th / 90th percentile forecast |
-
 | `served_model` | `lightgbm` or `persistence` (see below) |
 
-`p50` is the point forecast; `p10`-`p90` is an 80% prediction interval. The quantiles are guaranteed non-decreasing (`p10 <= p50 <= p90`).
+`p50` is the point forecast; `p10`-`p90` is a nominal 80% prediction interval. The quantiles are guaranteed non-decreasing (`p10 <= p50 <= p90`).
 
 When serving from a `manifest.json`, a factor whose `recommendation` is `baseline` (the trained model did not beat persistence by enough on active periods in the backtest) is served by the persistence baseline: `p50` is the latest observed value, and `p10`/`p90` are NaN because persistence has no fitted interval at serve time. Pass `use_recommendation=False` to always serve the saved LightGBM model.
 
@@ -63,25 +60,25 @@ config = ForecastConfig(
 )
 ```
 
-The default target is `feat_thermal_aging_factor`, a per-row Arrhenius function of temperature where a learned model has the most to add over naive baselines. Forecasting more targets trains more models (one per target, horizon, and quantile).
+The default target is `feat_thermal_aging_factor`, a per-row Arrhenius function of temperature with a fixed assumed temperature rise. Forecasting more targets trains more models (one per target, horizon, and quantile).
 
 ## How it works
 
-1. **Panel build** ([`build_training_panel`](api/forecast.md)): fetches hourly climagrid features per asset (streaming one asset at a time to bound memory) and aggregates them to one value per day (default: daily max).
+1. **Panel build** ([`build_training_panel`](api/forecast.md)): fetches hourly climagrid features per asset (streaming one asset at a time to bound memory) and aggregates them to one value per UTC day (default daily maximum). A daily value requires 24 valid hourly target samples.
 2. **Supervised frame** ([`build_supervised_frame`](api/forecast.md)): builds strictly backward-looking predictors, autoregressive lags, trailing rolling mean/std, day-of-year harmonics and static location, plus the shifted target columns `y_h1..y_hH`.
-3. **Model**: one LightGBM quantile regressor per `(horizon, quantile)` using the direct multi-horizon strategy. A single global model is pooled across assets so it generalizes to asset locations it has not seen.
+3. **Model**: one LightGBM quantile regressor per `(horizon, quantile)` using the direct multi-horizon strategy. Training pools assets. The `per_asset` flag controls the climatology baseline. Generalization to unseen sites requires a separate test.
 4. **Forecast**: predicts forward from each asset's most recent day.
 
-All predictors are causal: rows are sorted by `(asset_id, date)` first, lags look only backward, and rolling windows exclude the origin day.
+Calendar alignment assumes the origin measurement is already available. For revised source products, reconstruct data availability separately. Within the panel, rows are sorted by `(asset_id, date)` first, lags look only backward, and rolling windows exclude the origin day.
 
-## Honest evaluation: baselines and backtesting
+## Baselines and backtesting
 
-A forecast is only worth trusting if it beats simple baselines out of sample. The module ships both:
+Compare on common out-of-sample rows.
 
 - **Persistence**: tomorrow looks like today.
 - **Climatology**: the historical day-of-year average.
 
-`evaluate` runs a rolling-origin backtest with an embargo gap (so a training target window never overlaps a test predictor window) and reports skill scores against both baselines, plus interval calibration:
+`evaluate` runs a rolling-origin backtest with an embargo of at least the maximum horizon. The last training label precedes the first test origin. Test predictors may include earlier training observations. The metrics use common finite values for all methods. Check `n`, `n_excluded` and any missing folds before interpreting them.
 
 ```python
 from climagrid.forecasting import evaluate
@@ -92,7 +89,7 @@ scores = evaluate(panel, config, n_splits=3, test_size_days=90)
 print(scores[["target", "horizon_day", "skill_vs_persistence", "interval_coverage"]])
 ```
 
-`skill_vs_persistence = 1 - MSE_model / MSE_persistence`: positive means the model beats persistence, zero means it ties, negative means it loses. Because stress features are smooth and autocorrelated, persistence is a strong baseline at short horizons; expect the clearest gains at medium range.
+`skill_vs_persistence = 1 - MSE_model / MSE_persistence`: positive means the model beats persistence, zero means it ties, negative means it loses. Check each lead and test period separately. For sparse targets, inspect both missed events and false positives. Event-only scores omit false positives.
 
 ### How much history to use
 
@@ -104,11 +101,11 @@ from climagrid.forecasting.backtest import history_ablation
 ablation = history_ablation(panel, config, windows_years=[10, 15, 25])
 ```
 
-Pick the history length on measured skill and calibration, not assumption.
+Choose a history length on validation periods and reserve a later, untouched period for the final test.
 
 ## Calibrated prediction intervals
 
-The raw quantile intervals tend to be slightly narrow (in one 33-substation run the 80 percent interval covered about 0.74 of outcomes against the 0.80 target). Setting `calibrate_intervals=True` applies conformalized quantile regression: a held-out calibration window is used to widen the interval so its coverage matches the nominal level.
+Setting `calibrate_intervals=True` holds out recent data to estimate how far the outer quantiles should widen. Dependence and drift can prevent nominal coverage. Measure performance separately by lead and season.
 
 ```python
 config = ForecastConfig(
@@ -122,22 +119,11 @@ model = LightGBMForecaster(config).fit(supervised_frame, target)
 
 With `calibrate_intervals=True`, `fit()` holds out the most recent `calibration_days` as the calibration set, fits on the days before it (leaving an embargo gap of `effective_embargo_days`), and applies `calibration_method`. If the data is too short to hold out a calibration window, it logs a warning and fits without calibration. `fit(..., calibrate=False)` turns this off for one call. You can also call `model.calibrate(calibration_frame, target)` yourself; without a `method` argument it uses `config.calibration_method`.
 
-In that run calibration lifted overall coverage to about 0.78, close to target. Three methods are available, trading off marginal vs per-season coverage:
-
-- `"constant"`: a single additive width per horizon. Good marginal coverage.
-- `"normalized"`: scales the width by the model's own interval width, so it adapts to local uncertainty. Marginally the most even overall, but the high-stress summer months stay under-covered (about 0.72 in that run).
-- `"mondrian"`: a separate width per meteorological season (keyed on the forecast date). Brings **summer** coverage up to target (about 0.78), which matters most for a grid-stress tool since thermal aging is exponential in temperature and a too-narrow summer interval is the risky case.
-
-Honest caveats:
-
-- The calibration window must span a **full seasonal cycle** (the default 365 days). A single-season calibration over- or under-corrects on other seasons.
-- No method makes every season hit 0.80 at once. In that run the test year's winter was harder than prior winters (year-over-year drift, which conformal cannot remove), so under `"mondrian"` winter sat near 0.73. Adding more calibration years did not change this, confirming it is drift, not sampling. Winter aging is low and benign, so this is the less consequential season to under-cover.
-
-Calibration changes only the interval; the `p50` point forecast and the skill scores are unchanged. A calibrated model carries its adjustment through `save`/`load`.
+The model sorts quantiles consistently at calibration and inference. Adjustments can only widen the interval. The constant method uses one additive adjustment per lead. The normalized method scales by a local width with a positive floor. The Mondrian method groups forecast dates by meteorological season and falls back to a pooled adjustment for groups with fewer than 50 examples. Cover a full seasonal cycle when possible. Holding data out for calibration changes the training set and can change the fitted median.
 
 ## Where to run it
 
-The module is environment-agnostic. Training data is tiny (under ~100 MB even at the full ~25-year NASA POWER record), so it runs on a laptop CPU; no GPU is used or needed. For a memory-constrained machine, train on a free Kaggle or Colab notebook instead, and cache the daily panel (`ForecastConfig.cache_dir`, or a Kaggle Dataset) so you fetch once and reuse.
+A CPU is sufficient for the bundled replay. Resource use scales with sites, dates and model count. Use an approved environment for any private records. Protect the cached panel, which includes identifiers and locations, and refresh it after data corrections.
 
 ## Saving and reusing a trained model
 
@@ -165,7 +151,7 @@ model.save("thermal_model.joblib")
 forecast_df = forecast("my_assets.csv", "thermal_model.joblib")
 ```
 
-Inference does **not** need the full training history. The predictors are autoregressive lags and trailing rolling windows that reach back at most `config.min_inference_history_days` (about 30 days with the defaults), so to forecast forward you only need each asset's most recent ~30 days, not the years the model was trained on.
+Default lags and rolling terms reach back 30 days. Serving requests another 15 days and the panel builder fetches 35 days of warm-up history for rolling features. Incomplete periods and provider latency can reduce the number of usable days.
 
 The Kaggle training notebook (`examples/kaggle_training.ipynb`) puts this together end to end: it fetches the full history once (cached), trains on 10-year, 15-year and full-record windows, backtests all three on the same recent period to pick the most accurate, and saves every model for download.
 

@@ -21,6 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from climagrid.evaluation import reference_archive, reference_checks
+from climagrid.exchange import exposure_geojson, point_assets
 from climagrid.sources.nasa_power import NasaPowerAdapter
 
 from .cartography import RasterBasemap
@@ -32,8 +34,8 @@ from .imports import (
     ImportProblem,
     parse_upload,
 )
-from .reports import csv_report, html_report, pdf_renderer
-from .store import WorkspaceChanged, WorkspaceStore
+from .reports import csv_report, html_report, pdf_renderer, report_assets
+from .store import WorkspaceChanged, WorkspaceStore, cached_demo
 
 Mode = Literal["demo", "utility"]
 COOKIE = "climagrid_workspace"
@@ -76,6 +78,11 @@ def create_app(
         )
     basemap = RasterBasemap(basemap_path) if basemap_path else None
     store = WorkspaceStore(directory)
+    if not local_workspace:
+        # Prepare once before accepting concurrent first visits. Inspection
+        # records are overlaid separately for each browser session.
+        cached_demo()
+        pdf_renderer()
 
     def payload(key: str, mode: Mode | None = None) -> dict:
         snapshot = store.snapshot(key, mode)
@@ -172,6 +179,16 @@ def create_app(
                 else Response(status_code=204)
             )
 
+    @app.get("/api/evaluation")
+    def evaluation():
+        return reference_checks()
+
+    @app.get("/api/evaluation.zip")
+    def evaluation_download():
+        return attachment(
+            reference_archive(), "application/zip", "climagrid-evaluation.zip"
+        )
+
     @app.get("/api/health")
     def health():
         return {"status": "ok"}
@@ -198,11 +215,16 @@ def create_app(
     def upload(
         kind: Literal["assets", "weather", "forecast"],
         file: Annotated[UploadFile, File()],
+        id_field: str = "asset_id",
         key: str = Depends(session),
     ):
-        rows = parse_upload(
-            file.file.read(MAX_FILE_BYTES + 1), weather=kind != "assets"
-        )
+        contents = file.file.read(MAX_FILE_BYTES + 1)
+        if kind == "assets" and (file.filename or "").lower().endswith(
+            (".geojson", ".json")
+        ):
+            rows = point_assets(contents, id_field)
+        else:
+            rows = parse_upload(contents, weather=kind != "assets")
         store.import_records(key, rows, kind=kind)
         return payload(key, "utility")
 
@@ -289,7 +311,7 @@ def create_app(
 
     @app.get("/api/reports/maintenance.{extension}")
     def report(
-        extension: Literal["csv", "html", "pdf"],
+        extension: Literal["csv", "html", "pdf", "geojson"],
         mode: Mode,
         scope: Literal["all", "priority", "scheduled"] = "priority",
         key: str = Depends(session),
@@ -297,6 +319,9 @@ def create_app(
         snapshot = store.snapshot(key, mode)
         stamp = (snapshot["as_of"] or "undated")[:10]
         filename = f"climagrid-{mode}-{scope}-{stamp}.{extension}"
+        if extension == "geojson":
+            layer = {**snapshot, "assets": report_assets(snapshot, scope)}
+            return attachment(exposure_geojson(layer), "application/geo+json", filename)
         if extension == "csv":
             return attachment(csv_report(snapshot, scope), "text/csv", filename)
         brief = html_report(snapshot, scope)

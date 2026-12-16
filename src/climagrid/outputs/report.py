@@ -13,19 +13,20 @@ from __future__ import annotations
 
 import base64
 import io
+from html import escape
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-# feature column -> (plain-language hazard label, engineering standard)
+# feature column -> (plain-language hazard label, calculation basis)
 _FEATURE_INFO: dict[str, tuple[str, str]] = {
-    "feat_thermal_aging_factor": ("Transformer heat aging", "IEEE C57.91"),
-    "feat_heat_hours_above_35c": ("Heat exposure hours", "IEEE C57.91"),
-    "feat_conductor_sag_index": ("Conductor thermal sag", "IEEE 738 (simplified)"),
-    "feat_ice_loading_risk": ("Ice loading", "ASCE 7-22 (simplified)"),
-    "feat_freeze_thaw_cycles": ("Freeze-thaw fatigue", "n/a"),
-    "feat_soil_saturation_index": ("Soil saturation", "n/a"),
+    "feat_thermal_aging_factor": ("Aging sensitivity", "Assumed hotspot rise"),
+    "feat_heat_hours_above_35c": ("Heat exposure hours", "Ambient threshold"),
+    "feat_conductor_sag_index": ("Line heating proxy", "Weather only"),
+    "feat_ice_loading_risk": ("Icing conditions", "Weather heuristic"),
+    "feat_freeze_thaw_cycles": ("Freeze-thaw crossings / 2", "n/a"),
+    "feat_soil_saturation_index": ("Soil wetness proxy", "n/a"),
     "feat_wildfire_proximity": ("Wildfire proximity", "n/a"),
 }
 
@@ -118,7 +119,10 @@ def _render_map_png(ranked: pd.DataFrame) -> bytes | None:
 def _build_html(
     ranked: pd.DataFrame, title: str, period: str | None, top_n: int, map_png: bytes | None
 ) -> str:
+    title = escape(title)
+    period = escape(period) if period else None
     n_assets = len(ranked)
+    ranked = ranked.dropna(subset=["priority_score"])
     has_loc = {"lat", "lon"}.issubset(ranked.columns)
     has_type = "asset_type" in ranked.columns
 
@@ -131,11 +135,11 @@ def _build_html(
 
     body = ""
     for _, r in ranked.head(top_n).iterrows():
-        std = r["dominant_standard"]
-        hazard = r["dominant_hazard"] + (f" <span class='std'>({std})</span>" if std != "n/a" else "")
-        cells = f"<td class='n'>{int(r['rank'])}</td><td>{r['asset_id']}</td>"
+        std = escape(str(r["dominant_standard"]))
+        hazard = escape(str(r["dominant_hazard"])) + (f" <span class='std'>({std})</span>" if std != "n/a" else "")
+        cells = f"<td class='n'>{int(r['rank'])}</td><td>{escape(str(r['asset_id']))}</td>"
         if has_type:
-            cells += f"<td>{r.get('asset_type', '')}</td>"
+            cells += f"<td>{escape(str(r.get('asset_type', '')))}</td>"
         if has_loc:
             cells += f"<td class='loc'>{r['lat']:.3f}, {r['lon']:.3f}</td>"
         cells += f"<td>{hazard}</td><td class='n'>{r['dominant_value']:.3f}</td>"
@@ -172,16 +176,15 @@ def _build_html(
     </style></head><body>
       <h1>{title}</h1>
       <p class="meta">{period_line}{n_assets} assets analyzed. Ranked by environmental
-      stress, highest first. Showing the top {min(top_n, n_assets)}.</p>
+      stress, highest first. Showing {min(top_n, len(ranked))} scored assets. {n_assets - len(ranked)} lack usable features.</p>
       <h2>Inspection priority</h2>
       <table>{head}{body}</table>
       {map_block}
-      <p class="note"><strong>How to read this:</strong> assets are ranked by the single
-      weather hazard each is most exposed to, computed from public weather data using the
-      cited IEEE and ASCE engineering standards. This is a prioritization aid for
-      inspection and planning. It indicates where weather stress is highest, not which
-      equipment will fail. Combine it with your own maintenance and failure records before
-      acting.</p>
+      <p class="note"><strong>How to read this</strong> &mdash; The highest within-fleet
+      percentile of each site's feature peaks determines its position. A small or tied
+      comparison group can produce high percentiles even with low exposure. Check asset type,
+      sample coverage, loading and maintenance records. The weather proxies provide no
+      measurements of clearance, design ice load or failure probability.</p>
     </body></html>"""
 
 

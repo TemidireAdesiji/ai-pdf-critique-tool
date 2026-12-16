@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownToLine, FileSpreadsheet, FileText, LoaderCircle } from 'lucide-react'
+import { ArrowDownToLine, FileSpreadsheet, FileText, Layers, LoaderCircle } from 'lucide-react'
 import { byPriority, dateLabel } from '../format'
 import { BandPill, PageHeading, isPriority } from './shared'
 import type { ViewProps } from './shared'
@@ -20,7 +20,7 @@ export function Reports({ data, onAsset }: ViewProps) {
   const [download, setDownload] = useState(''),
     [downloadError, setDownloadError] = useState(''),
     [receipt, setReceipt] = useState('')
-  async function exportFile(ext: 'pdf' | 'csv' | 'html') {
+  async function exportFile(ext: 'pdf' | 'csv' | 'html' | 'geojson') {
     setDownload(ext)
     setDownloadError('')
     setReceipt('')
@@ -103,12 +103,12 @@ export function Reports({ data, onAsset }: ViewProps) {
                   onClick={() => exportFile(data.pdf_available ? 'pdf' : 'html')}
                   className="wf-btn wf-primary"
                 >
-                  {download && download !== 'csv' ? (
+                  {download === 'html' || download === 'pdf' ? (
                     <LoaderCircle className="wf-spin" size={16} />
                   ) : (
                     <ArrowDownToLine size={16} />
                   )}
-                  {download && download !== 'csv'
+                  {download === 'html' || download === 'pdf'
                     ? 'Preparing brief…'
                     : data.pdf_available
                       ? 'Download PDF'
@@ -125,6 +125,26 @@ export function Reports({ data, onAsset }: ViewProps) {
               </div>
             ) : (
               <p className="wf-hint">Choose a scope containing equipment to export the report.</p>
+            )}
+            {assets.length > 0 && (
+              <div className="gis-export">
+                <strong>
+                  <Layers size={16} />
+                  GIS exposure layer
+                </strong>
+                <p>
+                  WGS84 point locations, asset IDs, scores and evidence for the selected scope. Crew
+                  notes and inspection records are excluded.
+                </p>
+                <button
+                  className="wf-btn wf-secondary"
+                  disabled={!!download}
+                  onClick={() => exportFile('geojson')}
+                >
+                  <ArrowDownToLine size={16} />
+                  {download === 'geojson' ? 'Preparing layer…' : 'Export GeoJSON'}
+                </button>
+              </div>
             )}
             {receipt && (
               <p role="status" className="wf-success-note">

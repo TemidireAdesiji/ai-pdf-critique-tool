@@ -143,14 +143,18 @@ class WfigsAdapter(BaseEnvironmentalSource):
             page = resp.json()
             if "error" in page:
                 raise RuntimeError(f"WFIGS query failed: {page['error']}")
-            page_features = page.get("features", [])
+            if not isinstance(page.get("features"), list):
+                raise ValueError("WFIGS returned no feature collection.")
+            page_features = page["features"]
             features.extend(page_features)
             more = bool(
                 page.get("exceededTransferLimit")
                 or page.get("properties", {}).get("exceededTransferLimit")
             )
-            if not more or not page_features:
+            if not more:
                 break
+            if not page_features:
+                raise ValueError("WFIGS returned an incomplete page.")
             offset += len(page_features)
 
         return self._parse_geojson({"features": features}, end_dt)
@@ -181,6 +185,8 @@ class WfigsAdapter(BaseEnvironmentalSource):
             props = feature.get("properties") or {}
             geom = feature.get("geometry") or {}
 
+            if not geom.get("coordinates"):
+                raise ValueError("WFIGS returned a perimeter without coordinates.")
             centroid_lat, centroid_lon = _geojson_centroid(geom)
             discovered = _to_utc_timestamp(props.get("attr_FireDiscoveryDateTime"))
             contained = _to_utc_timestamp(props.get("attr_ContainmentDateTime"))

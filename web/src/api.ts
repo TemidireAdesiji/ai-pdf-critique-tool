@@ -25,10 +25,13 @@ export const selectWorkspace = (mode: WorkspaceMode) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode }),
   })
-export function uploadCsv(kind: ImportKind, file: File) {
+export function uploadFile(kind: ImportKind, file: File, idField: string) {
   const form = new FormData()
   form.append('file', file)
-  return request('/api/import/' + kind, { method: 'POST', body: form })
+  return request('/api/import/' + kind + '?id_field=' + encodeURIComponent(idField), {
+    method: 'POST',
+    body: form,
+  })
 }
 export const updateInspection = (
   asset: Asset,

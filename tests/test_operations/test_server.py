@@ -230,3 +230,29 @@ def test_offline_utility_basemap_reads_tms_rows_and_stays_local(tmp_path):
         assert operator.get("/api/basemap/3/1/5").content == bytes.fromhex("89504E47")
         assert operator.get("/api/basemap/3/1/2").status_code == 204
         assert operator.get("/api/basemap/30/1/5").status_code == 204
+
+
+def test_old_snapshot_is_rescreened_without_losing_work_or_scenario(client, tmp_path):
+    from climagrid.operations.store import WorkspaceStore
+
+    upload(client, "assets", EQUIPMENT)
+    upload(client, "weather", WEATHER)
+    upload(client, "forecast", WEATHER.replace("08-18", "08-19"))
+    decision = client.patch(
+        "/api/inspections",
+        json={
+            "asset_id": "T",
+            "mode": "utility",
+            "status": "complete",
+            "note": "Observation reviewed",
+            "planned_date": None,
+            "previous_update": None,
+        },
+    )
+    assert decision.status_code == 200
+    with WorkspaceStore(tmp_path).connect() as db:
+        db.execute("UPDATE workspace SET analysis='{}'")
+    restored = client.get("/api/workspace").json()
+    assert restored == decision.json()
+    assert restored["assets"][0]["peak_at"] == "2025-08-18T14:00:00+00:00"
+    assert restored["assets"][0]["events"][0]["note"] == "Observation reviewed"

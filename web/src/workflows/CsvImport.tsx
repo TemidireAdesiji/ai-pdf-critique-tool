@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { Check, Download, FileSpreadsheet, FileUp, Info, LoaderCircle, Upload } from 'lucide-react'
-import { uploadCsv } from '../api'
+import { uploadFile } from '../api'
 import type { ImportKind, Workspace } from '../types'
 import { Dialog } from './shared'
 
@@ -49,6 +49,9 @@ export function ImportDialog({
   onUpdate: (data: Workspace) => void
 }) {
   const [file, setFile] = useState<File | null>(null)
+  const [idField, setIdField] = useState('asset_id')
+  const [properties, setProperties] = useState<string[]>([])
+  const geo = !!file && /\.geojson$/i.test(file.name)
   const [preview, setPreview] = useState<string[][]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,18 +61,52 @@ export function ImportDialog({
   const isAssets = kind === 'assets'
   const isForecast = kind === 'forecast'
   const importLabel = isAssets ? 'assets' : isForecast ? 'forecast' : 'weather'
-  const required = isAssets ? ['asset_id', 'lat', 'lon'] : ['asset_id', 'timestamp']
+  const required = geo ? [] : isAssets ? ['asset_id', 'lat', 'lon'] : ['asset_id', 'timestamp']
   const missing = preview.length
     ? required.filter((key) => !preview[0].map((s) => s.trim().toLowerCase()).includes(key))
     : []
   useEffect(() => {
     let current = true
     if (file)
-      file
-        .slice(0, 128 * 1024)
+      (geo ? file : file.slice(0, 128 * 1024))
         .text()
         .then((raw) => {
           if (current) {
+            if (geo) {
+              const document = JSON.parse(raw)
+              if (
+                document.type !== 'FeatureCollection' ||
+                !Array.isArray(document.features) ||
+                !document.features.length ||
+                document.features.some(
+                  (feature: { geometry?: { type?: string } } | null) =>
+                    feature?.geometry?.type !== 'Point',
+                )
+              ) {
+                setError('Choose a WGS84 GeoJSON FeatureCollection containing only points.')
+                return
+              }
+              const keys = Object.keys(document.features[0]?.properties ?? {})
+              setProperties(keys)
+              setIdField(keys.find((k) => k.toLowerCase() === 'asset_id') ?? '')
+              const columns = keys.slice(0, 16)
+              setPreview([
+                ['Longitude', 'Latitude', ...columns],
+                ...document.features
+                  .slice(0, 3)
+                  .map(
+                    (f: {
+                      geometry: { coordinates: number[] }
+                      properties: Record<string, unknown>
+                    }) => [
+                      String(f.geometry.coordinates[0]),
+                      String(f.geometry.coordinates[1]),
+                      ...columns.map((k) => String(f.properties?.[k] ?? '')),
+                    ],
+                  ),
+              ])
+              return
+            }
             const rows = previewRecords(raw)
             setPreview(rows)
             if (!rows.length) setError('This file has no readable CSV records.')
@@ -81,22 +118,26 @@ export function ImportDialog({
     return () => {
       current = false
     }
-  }, [file])
+  }, [file, geo])
   const choose = (selected?: File) => {
     if (!selected || busy) return
     setError('')
+    setProperties([])
+    setIdField('asset_id')
     setPreview([])
     setFile(null)
-    if (!selected.name.toLowerCase().endsWith('.csv')) {
-      setError('Choose a CSV file. Export spreadsheets as comma-separated values first.')
+    if (!/\.csv$/i.test(selected.name) && !(isAssets && /\.geojson$/i.test(selected.name))) {
+      setError(
+        isAssets ? 'Choose an equipment CSV or a .geojson point layer.' : 'Choose a CSV file.',
+      )
       return
     }
     if (selected.size > 2 * 1024 * 1024) {
-      setError('Choose a CSV of 2 MiB or less.')
+      setError('Choose a file of 2 MiB or less.')
       return
     }
     if (!selected.size) {
-      setError('The selected CSV is empty.')
+      setError('The selected file is empty.')
       return
     }
     setFile(selected)
@@ -105,7 +146,7 @@ export function ImportDialog({
     e.preventDefault()
     setDragging(false)
     if (e.dataTransfer.files.length > 1) {
-      setError('Import one CSV at a time.')
+      setError('Import one file at a time.')
       return
     }
     choose(e.dataTransfer.files[0])
@@ -116,7 +157,7 @@ export function ImportDialog({
     setBusy(true)
     setError('')
     try {
-      const result = await uploadCsv(kind, file)
+      const result = await uploadFile(kind, file, idField)
       onUpdate(result)
       setDone(true)
     } catch (reason) {
@@ -164,7 +205,7 @@ export function ImportDialog({
           <div className="wf-modal-body">
             <p className="wf-intro">
               {isAssets
-                ? 'Map your equipment using a CSV with stable asset IDs and WGS84 decimal coordinates.'
+                ? 'Use an equipment CSV or a GeoJSON point layer in WGS84. Choose a stable ID to link each site to its weather.'
                 : isForecast
                   ? 'Upload forecast weather for the seven UTC days after your latest observations. The engine applies the same indicators to these inputs.'
                   : 'Calculate exposure from hourly weather measurements linked to your equipment IDs.'}
@@ -173,8 +214,8 @@ export function ImportDialog({
               <div className="wf-notice">
                 <Info size={17} />
                 <span>
-                  Your file goes into your <strong>utility workspace</strong>. The demonstration has
-                  its own inventory.
+                  Imports are stored on the <strong>dashboard server</strong>. Use synthetic files
+                  for evaluation and a trusted local installation for sensitive records.
                 </span>
               </div>
             )}
@@ -188,9 +229,7 @@ export function ImportDialog({
                       : 'Hourly weather template'}
                 </strong>
                 <span>
-                  {isAssets
-                    ? 'Required columns'
-                    : 'ID, UTC timestamp, and at least one weather measure'}
+                  {isAssets ? 'CSV columns' : 'ID, UTC timestamp, and at least one weather measure'}
                 </span>
                 {isAssets && <code>asset_id, lat, lon</code>}
               </div>
@@ -206,10 +245,10 @@ export function ImportDialog({
             <input
               ref={input}
               type="file"
-              accept=".csv,text/csv"
+              accept={isAssets ? '.csv,.geojson,text/csv,application/geo+json' : '.csv,text/csv'}
               className="wf-sr"
               tabIndex={-1}
-              aria-label="Choose CSV file"
+              aria-label={isAssets ? 'Choose CSV file or GeoJSON' : 'Choose CSV file'}
               disabled={busy}
               onChange={(e) => {
                 choose(e.target.files?.[0])
@@ -231,13 +270,37 @@ export function ImportDialog({
               <span className="wf-file-icon">
                 {file ? <FileSpreadsheet size={22} /> : <FileUp size={22} />}
               </span>
-              <strong>{file ? file.name : 'Choose a CSV file'}</strong>
+              <strong>
+                {file ? file.name : isAssets ? 'Choose CSV or GeoJSON' : 'Choose a CSV file'}
+              </strong>
               <small>
                 {file
                   ? Math.max(1, Math.ceil(file.size / 1024)) + ' KB · Click to replace'
                   : 'or drag and drop it here'}
               </small>
             </button>
+            {geo && preview.length > 0 && (
+              <div className="gis-field">
+                <label htmlFor="stable-key">Asset ID property</label>
+                <select
+                  id="stable-key"
+                  value={idField}
+                  onChange={(event) => setIdField(event.target.value)}
+                  disabled={busy}
+                >
+                  <option value="">Select a unique property</option>
+                  {properties.map((key) => (
+                    <option key={key} value={key}>
+                      {key}
+                    </option>
+                  ))}
+                </select>
+                <p className="wf-hint">
+                  Use a persistent equipment key. Geometry supplies longitude and latitude. Optional
+                  fields include name, area and asset_type.
+                </p>
+              </div>
+            )}
             {preview.length > 0 && (
               <div className="wf-preview">
                 <h3>File preview</h3>
@@ -283,7 +346,7 @@ export function ImportDialog({
             <button
               type="submit"
               className="wf-btn wf-primary"
-              disabled={busy || !file || !preview.length || !!missing.length}
+              disabled={busy || !file || !preview.length || !!missing.length || (geo && !idField)}
             >
               {busy ? <LoaderCircle className="wf-spin" size={15} /> : <Upload size={15} />}
               {busy ? 'Importing…' : 'Import ' + importLabel}

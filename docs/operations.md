@@ -4,6 +4,8 @@ ClimaGrid gives a maintenance planner a geographic view of equipment exposure, t
 
 ![ClimaGrid operations dashboard showing the synthetic Cascade Electric territory, inspection queue and stress outlook](assets/operations-overview.png)
 
+For a ten-minute arithmetic and file exchange exercise, open **Methodology → Verify the calculations**. The [independent evaluation guide](evaluation.md) explains how to replay the six synthetic cases in an empty register and compare them in a GIS.
+
 ## Start the dashboard
 
 The pilot wheel contains the compiled interface, fonts and offline maps. On a trusted workstation with Python 3.10 or later, install the wheel supplied with this branch. From the directory containing the file, run the following commands in a terminal.
@@ -42,6 +44,8 @@ climagrid-dashboard --local-workspace
 
 ## Bring an equipment register
 
+To use a GIS export, select a WGS84 Point GeoJSON file and choose its stable ID property. Keep the same key in the weather file. **Reports → Export GeoJSON** returns a layer with daily scores, timing and coverage. It omits field notes. The [file contract](evaluation.md) describes supported fields, coordinate order and reconciliation checks.
+
 Use an equipment CSV with a header row and one record per asset. Use a stable `asset_id` from the utility's inventory system and WGS84 decimal degrees. West longitudes are negative in the continental United States. The following equipment is fictional.
 
 ```text
@@ -78,7 +82,7 @@ After importing a register, choose **Load public weather** in **Asset inventory*
 
 The refresh saves one site at a time and shows progress. Stopping the refresh preserves completed sites. On a provider error, the dashboard identifies the affected site and keeps previously committed data. Repeating the request updates matching hours. Uploaded measurements take precedence over NASA values for the same field, site and hour. An individual asset record also offers **Public weather**.
 
-Temperature, wind, hourly precipitation and average shortwave irradiance can support heat, sag and ice screening. Soil measurements can be supplied by CSV. Gridded reanalysis can be shared by nearby sites. Data publication lags observation time, so check the last available day and hourly coverage.
+Temperature, wind, hourly precipitation and average shortwave irradiance can support heat, line heating and icing screening. Soil measurements can be supplied by CSV. Gridded reanalysis can be shared by nearby sites. Data publication lags observation time, so check the last available day and hourly coverage.
 
 ## Bring hourly weather
 
@@ -100,7 +104,7 @@ DEMO-L01,2025-07-15T19:00:00Z,34.9,2.4,710,0,
 
 A blank cell represents a missing observation. A measured zero, such as a dry-hour precipitation rate, has a different meaning. Save spreadsheets as UTF-8 CSV and verify units before importing. Each file is validated as a whole before any row is saved. A repeated asset ID updates an existing equipment record. A repeated asset-and-hour key across uploads updates the stored observation. Duplicate keys within a single file need correction.
 
-The pilot accepts up to 1,000 assets, 50,000 observation rows and 50,000 forecast rows per workspace, with a 2 MiB limit on any one CSV upload. For example, one week of hourly observations for 100 assets uses 16,800 rows. Larger analyses can use the existing [Python pipeline](getting_started.md).
+The pilot accepts up to 1,000 assets, 50,000 observation rows and 50,000 forecast rows per workspace, with a 2 MiB limit on any one upload. For example, one week of hourly observations for 100 assets uses 16,800 rows. Larger analyses can use the existing [Python pipeline](getting_started.md).
 
 ## Read a score
 
@@ -109,13 +113,15 @@ The current score describes the latest UTC day with observations anywhere in the
 | Indicator | What contributes to the daily score |
 | --- | --- |
 | Heat exposure | Fraction of 24 hourly ambient temperatures above 35 °C. All 24 hours must be present. |
-| Soil saturation | Peak supplied volumetric soil moisture scaled from 12% (0) to 40% (100), clipped at both ends. Site-specific soil properties can change its physical interpretation. |
-| Conductor sag | Peak simplified IEEE 738 heat-balance index for overhead lines. Each contributing sample needs temperature, wind, and solar irradiance. |
-| Ice loading | Peak ASCE 7-22-inspired weather index for overhead lines. Each contributing sample needs temperature, precipitation, and wind. |
+| Soil moisture | Peak supplied volumetric soil moisture scaled from 12% (0) to 40% (100), clipped at both ends. Site-specific soil properties can change its physical interpretation. |
+| Line heating | Peak weather-only heating proxy for overhead lines. Each contributing sample needs temperature, wind, and solar irradiance. |
+| Icing conditions | Peak weather heuristic for overhead lines. Each contributing sample needs temperature, precipitation, and wind. |
 
 For example, the training transformer's 21.8% moisture reading yields a score of 35. Its one temperature reading cannot establish a daily heat-exposure fraction. The training span can also be screened for conductor and ice exposure. The accepted overhead line classes are `distribution_line`, `transmission_line`, and `overhead_line`.
 
-Transformer records also display the original IEEE C57.91 thermal aging factor when temperature is available. It uses the engine's assumed 25 °C hotspot rise and a 110 °C reference. This factor is reported separately in its native units. The fleet-relative percentile in the asset record comes from ClimaGrid's original inspection report ranking.
+Transformer records also display an Arrhenius aging sensitivity factor when temperature is available. It uses the engine's assumed 25 °C hotspot rise and a 110 °C reference. This factor is reported separately in its native units. The fleet-relative percentile in the asset record comes from ClimaGrid's original inspection report ranking.
+
+The asset record shows usable hours for each indicator. For a peak-based leading indicator, expand **Peak inputs** to see the concurrent readings and sources at the earliest maximum. Use this time when comparing the result with an hourly weather file. A full-day heat count has no single peak hour. In GIS output, `sample_hours` counts observations and `driver_hours` counts usable hours for the leading indicator. A peak can rest on one usable hour even with 24 rows. Check the contributing sources and review [the equations and assumptions](engineering_audit.md) before comparing sites.
 
 Missing features are omitted. An asset without an applicable feature on the workspace's latest UTC day has unknown exposure. Older observations still contribute to history. A low score with limited coverage deserves a different interpretation from a low score backed by a complete day's weather. Conductor and ice indices screen environmental conditions. Actual sag, clearance, and design ice loads require equipment and loading data beyond those indices.
 

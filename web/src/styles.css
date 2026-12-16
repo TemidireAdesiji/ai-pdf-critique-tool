@@ -1858,3 +1858,150 @@ dialog::backdrop {
     height: 27px;
   }
 }
+
+.reference-checks {
+  padding: 22px;
+  margin: 18px 0;
+}
+.reference-head,
+.reference-summary,
+.reference-grid summary,
+.gis-export strong,
+.coverage-detail > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.reference-head,
+.reference-summary,
+.coverage-detail > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.reference-checks p,
+.gis-export p,
+.coverage-detail small {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.reference-summary {
+  margin: 20px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.reference-summary strong {
+  color: var(--ink);
+}
+.reference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+  align-items: start;
+}
+.reference-grid details,
+.coverage-detail {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fafbfc;
+  font-size: 13px;
+}
+.reference-grid summary,
+.coverage-detail summary {
+  padding: 14px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.reference-grid summary::-webkit-details-marker {
+  display: none;
+}
+.reference-grid summary svg {
+  flex: none;
+}
+.reference-grid summary b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.reference-grid details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.reference-grid details[open] {
+  background: #f7f6fc;
+  border-color: #c9c3e3;
+}
+.reference-grid details p {
+  padding: 0 14px 14px;
+  margin: 0;
+}
+.reference-grid details p strong {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.gis-export {
+  margin: 20px 0 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.gis-export .wf-btn {
+  margin-top: 12px;
+  width: 100%;
+}
+.gis-field {
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.gis-field select {
+  display: block;
+  background: white;
+  border: 1px solid #c3cbd5;
+  border-radius: 7px;
+  padding: 10px;
+  margin-top: 7px;
+  width: 100%;
+}
+.coverage-detail {
+  margin-top: 12px;
+}
+.coverage-detail summary {
+  color: var(--accent);
+}
+.coverage-detail > div {
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+.coverage-detail small {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+.coverage-detail .wf-hint {
+  padding: 0 14px 14px;
+}
+.wf-detail-section .evidence-warning {
+  color: #764915;
+  background: #fff5dc;
+  padding: 10px 12px;
+  border-radius: 7px;
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .reference-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .reference-checks {
+    padding: 15px;
+  }
+  .reference-grid summary {
+    gap: 7px;
+    padding: 12px 9px;
+    font-size: 12px;
+  }
+}

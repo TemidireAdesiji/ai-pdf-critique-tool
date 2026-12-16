@@ -105,7 +105,10 @@ def _resolve_models(model: ModelSource) -> list[tuple[LightGBMForecaster, str | 
         manifest = json.loads(manifest_path.read_text())
         pairs: list[tuple[LightGBMForecaster, str | None]] = []
         for info in manifest.get("per_factor", {}).values():
-            forecaster = LightGBMForecaster.load(path / info["model_file"])
+            file = (path / info["model_file"]).resolve()
+            if not file.is_relative_to(path.resolve()):
+                raise ValueError("Model file must remain within the manifest directory.")
+            forecaster = LightGBMForecaster.load(file)
             pairs.append((forecaster, info.get("recommendation")))
         return pairs
 
@@ -133,7 +136,7 @@ def forecast(
         ``LightGBMForecaster``. Train and save these with the Kaggle training
         notebook (``LightGBMForecaster.fit(...).save(...)``).
     history_end:
-        End of the recent window to fetch (UTC). Defaults to now. Only the
+        Last UTC day to request. Defaults to the previous UTC day. Only the
         recent ``min_inference_history_days`` (plus a small buffer) is fetched,
         since that is all the saved model needs to build its predictors.
     run_fn:
@@ -161,13 +164,18 @@ def forecast(
         logger.warning("No models to serve; returning an empty forecast.")
         return pd.DataFrame()
 
+    first = loaded[0][0]._config
+    for model_item, _ in loaded[1:]:
+        cfg = model_item._config
+        if (cfg.sources, cfg.daily_agg, cfg.quantiles) != (first.sources, first.daily_agg, first.quantiles):
+            raise ValueError("Manifest models must agree on sources, aggregation and quantiles.")
     # Fetch only the recent window each model needs for its predictors.
     targets = list(dict.fromkeys(m._target for m, _ in loaded if m._target))
     lookback = max(m._config.min_inference_history_days for m, _ in loaded) + 15
     fetch_config = loaded[0][0]._config.model_copy(update={"targets": targets})
 
     if history_end is None:
-        history_end = datetime.now(timezone.utc)
+        history_end = datetime.now(timezone.utc) - pd.Timedelta(days=1)
     history_start = (
         pd.Timestamp(history_end) - pd.Timedelta(days=lookback)
     ).to_pydatetime()
@@ -189,6 +197,9 @@ def forecast(
         if supervised.empty:
             continue
         origins = _latest_origins(supervised)
+        origins = origins.loc[np.isfinite(origins["y_t"])]
+        if origins.empty:
+            continue
         if use_recommendation and recommendation == "baseline":
             preds = _persistence_forecast(origins, target, forecaster._config)
             preds["served_model"] = "persistence"

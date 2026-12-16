@@ -109,9 +109,11 @@ to_parquet(df, "output/features.parquet")  # recommended for >30 days
 
 ---
 
+The feature names preserve the historical Python API. Read the [engineering audit](engineering_audit.md) before interpreting line heating, possible icing, soil moisture or transformer aging sensitivity. Use [screening](evaluation.md) to reproduce the dashboard policy.
+
 ## Forecasting
 
-To forecast each asset's stress features days ahead, with calibrated prediction intervals, see the [forecasting guide](forecasting.md). It needs the `[ml]` extra (`pip install "climagrid[ml]"`). Train models once, then serve them (`forecast` loads saved models, it does not train):
+To forecast each asset's stress features days ahead, with optional interval calibration, see the [forecasting guide](forecasting.md). It needs the `[ml]` extra (`pip install "climagrid[ml]"`). Train models once, then serve them (`forecast` loads saved models, it does not train):
 
 ```python
 import climagrid

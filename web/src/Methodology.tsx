@@ -9,6 +9,7 @@ import {
   Sun,
   ThermometerSun,
 } from 'lucide-react'
+import { ReferenceChecks } from './ReferenceChecks'
 import type { Workspace } from './types'
 import { PageHeading } from './ui'
 
@@ -22,24 +23,24 @@ const indicators = [
   },
   {
     icon: Sun,
-    name: 'Conductor sag',
-    method: 'IEEE 738 simplified heat balance',
+    name: 'Line heating',
+    method: 'Weather-only heating proxy',
     detail:
       'Peak weather-driven conductor heating index for overhead lines. Requires concurrent temperature, wind and solar irradiance. Actual clearance and line ratings require span geometry and electrical loading.',
   },
   {
     icon: Snowflake,
-    name: 'Ice loading',
-    method: 'ASCE 7-22 inspired screen',
+    name: 'Icing conditions',
+    method: 'Weather-only icing heuristic',
     detail:
       'Peak combined freezing-temperature, precipitation and wind index for overhead lines. It flags weather favorable to accumulation. Structure design loads require site-specific analysis.',
   },
   {
     icon: Sprout,
-    name: 'Soil saturation',
+    name: 'Soil moisture',
     method: 'Volumetric moisture index',
     detail:
-      'Peak measured soil moisture scaled from a 12% wilting point to a 40% field capacity, clipped to 0–100. Local soil properties affect interpretation.',
+      'Peak supplied moisture scaled between illustrative reference levels of 12% and 40%, clipped to 0–100. Local soil properties affect interpretation.',
   },
 ]
 export function Methodology({ data }: { data: Workspace }) {
@@ -114,6 +115,7 @@ export function Methodology({ data }: { data: Workspace }) {
           </p>
         </section>
       </div>
+      <ReferenceChecks />
       <section className="panel method-indicators">
         <div className="panel-head">
           <div>
@@ -146,18 +148,18 @@ export function Methodology({ data }: { data: Workspace }) {
           </p>
           <div className="resource-links">
             <a
-              href="https://climagrid.readthedocs.io/en/latest/validation_notes.html"
+              href="https://github.com/TemidireAdesiji/climagrid/blob/feature/utility-operations/docs/validation_notes.md"
               target="_blank"
               rel="noreferrer"
             >
               Validation notes <ExternalLink size={12} />
             </a>
             <a
-              href="https://climagrid.readthedocs.io/en/latest/forecasting.html"
+              href="https://github.com/TemidireAdesiji/climagrid/blob/feature/utility-operations/docs/engineering_audit.md"
               target="_blank"
               rel="noreferrer"
             >
-              Python forecasting <ExternalLink size={12} />
+              Engineering audit <ExternalLink size={12} />
             </a>
             <a href="https://github.com/TemidireAdesiji/climagrid" target="_blank" rel="noreferrer">
               <Layers3 size={13} />

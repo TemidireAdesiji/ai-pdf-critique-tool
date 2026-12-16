@@ -19,19 +19,19 @@ from climagrid.features.soil import SoilSaturationIndex
 from climagrid.features.thermal import ThermalStressIndex
 from climagrid.forecasting.baselines import PersistenceForecaster
 from climagrid.forecasting.config import ForecastConfig
+from climagrid.operations.imports import MEASURES
 from climagrid.outputs.report import rank_assets
 
 Record = dict[str, Any]
-WEATHER = (
-    "temperature_c",
-    "wind_m_s",
-    "solar_w_m2",
-    "precip_mm_h",
-    "soil_moisture_pct",
-)
+POLICY = "daily-exposure-v1"
+WEATHER = tuple(MEASURES)
+REQUIRED_INPUTS = {
+    "feat_heat_hours_above_35c": ("temperature_c",),
+    "feat_conductor_sag_index": ("temperature_c", "wind_m_s", "solar_w_m2"),
+    "feat_soil_saturation_index": ("soil_moisture_pct",),
+    "feat_ice_loading_risk": ("temperature_c", "wind_m_s", "precip_mm_h"),
+}
 LINE_TYPES = {"transmission_line", "distribution_line", "overhead_line"}
-# Wind and solar must be supplied for the sag proxy. The desk never inherits
-# the engine's calm-wind/default-irradiance assumptions for missing observations.
 FEATURE_INFO = {
     "feat_heat_hours_above_35c": (
         "Heat exposure",
@@ -40,21 +40,21 @@ FEATURE_INFO = {
         "Review recent temperature and load records. Check cooling condition during the next inspection.",
     ),
     "feat_conductor_sag_index": (
-        "Conductor sag",
+        "Line heating",
         "index",
-        "IEEE 738 simplified heat balance",
+        "Weather-only heating proxy",
         "Review clearance patrol records and loading for this span. Verify any clearance concern in the field.",
     ),
     "feat_soil_saturation_index": (
-        "Soil saturation",
+        "Soil moisture",
         "index",
         "Soil moisture screening proxy",
         "Review site access, drainage and recent foundation observations before scheduling a field visit.",
     ),
     "feat_ice_loading_risk": (
-        "Ice loading",
+        "Icing conditions",
         "index",
-        "ASCE 7-22 inspired weather screen",
+        "Weather-only icing heuristic",
         "Review freezing precipitation reports and patrol observations for this span with the line supervisor.",
     ),
 }
@@ -62,8 +62,8 @@ METHODOLOGY = (
     "For each UTC day, the screening score is 100 times the largest available "
     "applicable indicator, rounded to the nearest integer. Heat exposure uses "
     "the fraction of 24 hourly temperatures above 35 °C and requires all 24 hours. "
-    "Soil saturation uses measured volumetric moisture, scaled between 12% and 40%. "
-    "Overhead lines also use peak simplified conductor sag and ice-loading indices "
+    "Soil moisture uses measured volumetric moisture, scaled between 12% and 40%. "
+    "Overhead lines also use peak heating and icing weather indices "
     "when all required weather inputs are present. Daily peaks are based on supplied "
     "samples. Unknown inputs are excluded. Low is 0–39, elevated is 40–69 and high "
     "is 70–100. These are pilot review thresholds. Indicators describe environmental "
@@ -92,6 +92,8 @@ def _normalized_weather(rows: Sequence[Record], known: set[str]) -> pd.DataFrame
         raise ValueError("Weather records require asset_id and timestamp.")
     if not df["asset_id"].isin(known).all():
         raise ValueError("Weather records refer to assets outside the registry.")
+    if any(pd.Timestamp(t).tzinfo is None for t in df["timestamp"].unique()):
+        raise ValueError("Supply an explicit timezone for hourly weather.")
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, format="ISO8601")
     if (
         df["timestamp"].isna().any()
@@ -102,6 +104,9 @@ def _normalized_weather(rows: Sequence[Record], known: set[str]) -> pd.DataFrame
         raise ValueError("An asset has multiple observations for the same UTC hour.")
     for col in WEATHER:
         df[col] = pd.to_numeric(df.get(col, np.nan), errors="raise")
+        low, high = MEASURES[col]
+        if not df[col].dropna().between(low, high).all():
+            raise ValueError(f"{col} must be between {low:g} and {high:g}.")
     data = df[list(WEATHER)]
     if np.isinf(data.to_numpy(dtype=float)).any() or data.isna().all(axis=1).any():
         raise ValueError("Each weather row needs at least one finite measurement.")
@@ -143,6 +148,17 @@ def _daily(weather: pd.DataFrame, types: dict[str, str]) -> pd.DataFrame:
     heat = "feat_heat_hours_above_35c"
     daily[heat] = grouped[heat].sum(min_count=24)
     daily["samples"] = grouped.size()
+    for field in FEATURE_INFO:
+        daily[field + "_hours"] = grouped[field].count()
+        if field != heat:
+            # Earliest actual sample at the daily maximum, including clipped ties.
+            at_peak = frame[field].eq(grouped[field].transform("max"))
+            daily[field + "_at"] = (
+                frame["timestamp"]
+                .where(at_peak)
+                .groupby([frame["date"], frame["asset_id"]])
+                .min()
+            )
     daily["thermal_factor"] = grouped["thermal_factor"].max()
     daily["temperature_c"] = grouped[temp].max()
     daily["soil_moisture_pct"] = grouped[soil].max()
@@ -274,6 +290,13 @@ def analyze_assets(
     seen = (
         {} if daily.empty else daily.groupby("asset_id")["observed_at"].max().to_dict()
     )
+    evidence = {}
+    if as_of is not None:
+        current_weather = weather.loc[
+            weather["timestamp"].dt.normalize().eq(as_of.normalize())
+        ]
+        for site, group in current_weather.groupby("asset_id"):
+            evidence[site] = group
     records = []
     for asset in assets:
         asset_id = asset["asset_id"]
@@ -281,6 +304,47 @@ def analyze_assets(
         key = str(row.get("driver_key") or "")
         score = _number(row.get("score"))
         score = None if score is None else int(score)
+        trace = []
+        for feature, inputs in REQUIRED_INPUTS.items():
+            if len(inputs) > 1 and types[asset_id] not in LINE_TYPES:
+                continue
+            hours = int(row.get(feature + "_hours", 0))
+            trace.append(
+                {
+                    "label": FEATURE_INFO[feature][0],
+                    "hours": hours,
+                    "value": _number(row.get(feature), 6),
+                    "unit": FEATURE_INFO[feature][1],
+                    "required": list(inputs),
+                }
+            )
+        driver_hours = int(row[key + "_hours"]) if key else 0
+        driver_source: set[str] = set()
+        peak_time = row.get(key + "_at")
+        peak_inputs = []
+        if key:
+            inputs = REQUIRED_INPUTS[key]
+            site_weather = evidence[asset_id].dropna(subset=list(inputs))
+            for origins in site_weather.get("origins", []):
+                if isinstance(origins, dict):
+                    driver_source.update(
+                        origins[field] for field in inputs if field in origins
+                    )
+            if pd.notna(peak_time):
+                sample = site_weather.loc[site_weather["timestamp"].eq(peak_time)].iloc[
+                    0
+                ]
+                sources = sample.get("origins")
+                peak_inputs = [
+                    {
+                        "field": field,
+                        "value": float(sample[field]),
+                        "source": sources.get(field)
+                        if isinstance(sources, dict)
+                        else None,
+                    }
+                    for field in inputs
+                ]
         metrics = []
         for field, (label, unit, _, _) in FEATURE_INFO.items():
             value = _number(row.get(field))
@@ -324,7 +388,12 @@ def analyze_assets(
                 "score": score,
                 "band": _band(score),
                 "driver": driver,
-                "driver_value": _number(row.get(key)),
+                "driver_value": _number(row.get(key), 6),
+                "driver_hours": driver_hours,
+                "peak_at": peak_time.isoformat() if pd.notna(peak_time) else None,
+                "peak_inputs": peak_inputs,
+                "driver_source": ", ".join(sorted(driver_source)),
+                "coverage": trace,
                 "driver_unit": unit,
                 "standard": standard,
                 "action": action,
@@ -341,6 +410,7 @@ def analyze_assets(
             }
         )
     return {
+        "policy": POLICY,
         "assets": records,
         "as_of": as_of.isoformat() if as_of is not None else None,
         "history": history,

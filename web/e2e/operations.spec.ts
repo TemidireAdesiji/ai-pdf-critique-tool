@@ -171,3 +171,72 @@ test('public weather refresh shows partial progress and preserves an imported re
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.locator('.wf-table tbody tr')).toHaveCount(2)
 })
+
+test('independent checks and a GIS round trip preserve text keys and missing scores', async ({
+  page,
+}) => {
+  await page.goto('/#methodology')
+  await expect(page.getByText('6 of 6 match')).toBeVisible()
+  await page.locator('.reference-grid summary').filter({ hasText: 'Line heating' }).click()
+  await expect(page.getByText(/proxy rise is/)).toBeVisible()
+  const kitEvent = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Evaluation kit' }).click()
+  expect((await kitEvent).suggestedFilename()).toBe('climagrid-evaluation.zip')
+  await page.goto('/#assets')
+  await page.getByRole('button', { name: 'Import assets', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  const layer = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-121, 47] },
+        properties: { FacilityKey: '0007', name: 'GIS bank', private: 'omit' },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-120, 46] },
+        properties: { FacilityKey: '0008', name: 'GIS pole', private: 'omit' },
+      },
+    ],
+  }
+  await dialog.getByLabel('Choose CSV file or GeoJSON').setInputFiles({
+    name: 'sites.geojson',
+    mimeType: 'application/geo+json',
+    buffer: Buffer.from(JSON.stringify(layer)),
+  })
+  await expect(dialog.getByRole('button', { name: 'Import assets' })).toBeDisabled()
+  await dialog.getByLabel('Asset ID property').selectOption('FacilityKey')
+  await dialog.getByRole('button', { name: 'Import assets' }).click()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await importCsv(
+    page,
+    'Import weather',
+    'weather.csv',
+    'asset_id,timestamp,soil_moisture_pct\n0007,2025-08-18T12:00:00Z,23.2\n',
+    'Import weather',
+  )
+  await page.getByRole('button', { name: 'GIS bank', exact: true }).click()
+  await expect(dialog.getByText(/Partial coverage/)).toBeVisible()
+  await dialog.getByText('Indicator coverage').click()
+  await expect(dialog.getByText('1 / 24 h')).toBeVisible()
+  await dialog.getByText('Peak inputs · 12:00 UTC').click()
+  await expect(dialog.getByText('23.2 %', { exact: true }).first()).toBeVisible()
+  await expect(dialog.getByText(/First hour at the maximum for soil moisture/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/#reports')
+  await page.getByLabel('Include equipment').selectOption('all')
+  const layerEvent = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export GeoJSON' }).click()
+  const exported = JSON.parse(await readFile((await (await layerEvent).path())!, 'utf8'))
+  expect(exported.features).toHaveLength(2)
+  expect(exported.features[0].properties).toMatchObject({
+    asset_id: '0007',
+    score: 40,
+    driver_hours: 1,
+  })
+  expect(exported.features[1].properties.score).toBeNull()
+  expect(exported.features[0].geometry.coordinates).toEqual([-121, 47])
+  expect(exported.features[0].properties).not.toHaveProperty('private')
+  expect(exported.features[0].properties).not.toHaveProperty('note')
+})

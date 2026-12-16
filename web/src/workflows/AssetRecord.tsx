@@ -8,6 +8,14 @@ import type { Asset, Status, Workspace } from '../types'
 import { BandPill, Dialog, statusNames, displayType } from './shared'
 import { WeatherLookup } from './Weather'
 
+const measurements: Record<string, [string, string]> = {
+  temperature_c: ['Air temperature', '°C'],
+  wind_m_s: ['Wind speed', 'm/s'],
+  solar_w_m2: ['Solar irradiance', 'W/m²'],
+  precip_mm_h: ['Precipitation', 'mm/h'],
+  soil_moisture_pct: ['Soil moisture', '%'],
+}
+
 export function AssetDetail({
   asset,
   data,
@@ -109,6 +117,56 @@ export function AssetDetail({
               {asset.sample_hours} of 24 UTC hours sampled · {asset.indicator_count} available{' '}
               {asset.indicator_count === 1 ? 'indicator' : 'indicators'}
             </p>
+            {asset.driver_hours > 0 && asset.driver_hours < 24 && (
+              <p className="evidence-warning">
+                Partial coverage · {asset.driver} uses {asset.driver_hours} of 24 hours. The daily
+                peak may be higher.
+              </p>
+            )}
+            <details className="coverage-detail">
+              <summary>Indicator coverage</summary>
+              {asset.coverage.map((item) => (
+                <div key={item.label}>
+                  <span>
+                    {item.label}
+                    <small>
+                      {item.value === null ? 'Insufficient inputs' : item.value + ' ' + item.unit}
+                    </small>
+                  </span>
+                  <span>{item.hours} / 24 h</span>
+                </div>
+              ))}
+              <p className="wf-hint">
+                Counts include hours with all inputs for each indicator. Heat exposure requires a
+                full day.{' '}
+                {asset.driver_source && 'Leading indicator inputs · ' + asset.driver_source}
+              </p>
+            </details>
+            {asset.peak_at && (
+              <details className="coverage-detail">
+                <summary>Peak inputs · {asset.peak_at.slice(11, 16)} UTC</summary>
+                {asset.peak_inputs.map(({ field, source, value }) => {
+                  const [label, unit] = measurements[field] ?? [field, '']
+                  return (
+                    <div key={field}>
+                      <span>
+                        {label}
+                        <small>
+                          {isDemo ? 'Synthetic weather' : source || 'Source unavailable'}
+                        </small>
+                      </span>
+                      <span>
+                        {value} {unit}
+                      </span>
+                    </div>
+                  )
+                })}
+                <p className="wf-hint">
+                  First hour at the maximum for {asset.driver.toLowerCase()} on{' '}
+                  {dateLabel(asset.peak_at)}. Other daily peaks may occur at a different hour.
+                </p>
+              </details>
+            )}
             {asset.metrics.length > 0 && (
               <dl className="wf-metrics">
                 {asset.metrics.map((m) => (

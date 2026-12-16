@@ -13,9 +13,10 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from .analytics import analyze_assets
+from .analytics import POLICY, analyze_assets
 from .demo import DEMO_INSPECTIONS, demo_snapshot
 from .imports import MAX_ASSETS, MAX_OBSERVATIONS, ImportProblem
+from .reports import _cell
 
 
 class WorkspaceChanged(Exception):
@@ -23,7 +24,7 @@ class WorkspaceChanged(Exception):
 
 
 @lru_cache(maxsize=1)
-def _demo() -> dict:
+def cached_demo() -> dict:
     return demo_snapshot()
 
 
@@ -119,7 +120,7 @@ class WorkspaceStore:
         with self.connect() as db:
             db.execute("BEGIN")
             row = db.execute(
-                "SELECT mode, analysis FROM workspace WHERE key=?", (key,)
+                "SELECT mode, analysis, revision FROM workspace WHERE key=?", (key,)
             ).fetchone()
             mode = row["mode"]
             if expected_mode and mode != expected_mode:
@@ -141,9 +142,33 @@ class WorkspaceStore:
             ):
                 events.setdefault(event["asset_id"], []).append(dict(event))
         if mode == "demo":
-            analysis = _demo()
+            analysis = cached_demo()
         else:
             analysis = json.loads(row["analysis"]) if row["analysis"] else _empty()
+            if analysis.get("policy") != POLICY or any(
+                "peak_inputs" not in asset for asset in analysis["assets"]
+            ):
+                # Rebuild pre-policy snapshots from stored inputs, preserving decisions.
+                with self.connect() as db:
+                    saved = db.execute(
+                        "SELECT * FROM workspace WHERE key=? AND revision=?",
+                        (key, row["revision"]),
+                    ).fetchone()
+                    if saved is None:
+                        raise WorkspaceChanged
+                    scenario = json.loads(saved["scenario"])
+                    analysis = analyze_assets(
+                        json.loads(saved["assets"]),
+                        json.loads(saved["observations"]),
+                        forecast_observations=scenario or None,
+                    )
+                    if scenario:
+                        analysis["forecast_method"] = "Imported weather forecast"
+                    if not db.execute(
+                        "UPDATE workspace SET analysis=? WHERE key=? AND revision=?",
+                        (_dump(analysis), key, row["revision"]),
+                    ).rowcount:
+                        raise WorkspaceChanged
         assets = [
             {
                 **asset,
@@ -240,7 +265,7 @@ class WorkspaceStore:
         )
         # Headers and a blank measurement row prompt operators to supply their
         # own forecast values, avoiding accidental import of invented weather.
-        writer.writerow((identifier, f"{day}T00:00:00Z", "", "", "", "", ""))
+        writer.writerow((_cell(identifier), f"{day}T00:00:00Z", "", "", "", "", ""))
         return output.getvalue()
 
     def import_records(

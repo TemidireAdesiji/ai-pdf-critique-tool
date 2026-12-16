@@ -35,6 +35,17 @@ export interface Asset {
   driver_value: number | null
   driver_unit: string
   standard: string
+  driver_hours: number
+  driver_source: string
+  peak_at: string | null
+  peak_inputs: { field: string; value: number; source: string | null }[]
+  coverage: {
+    label: string
+    hours: number
+    value: number | null
+    required: string[]
+    unit: string
+  }[]
   sample_hours: number
   indicator_count: number
   fleet_percentile: number | null

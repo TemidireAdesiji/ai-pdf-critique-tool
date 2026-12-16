@@ -8,6 +8,7 @@ individual adapters manually.
 from __future__ import annotations
 
 import importlib
+import math
 import warnings
 from datetime import datetime
 from pathlib import Path
@@ -75,7 +76,7 @@ def run(
         any data point will have NaN environmental values. Default 100 km.
     source_kwargs:
         Optional dict of keyword arguments passed to each source adapter.
-        E.g. ``{"noaa_ncei": {"token": "my-cdo-token"}}``.
+        E.g. ``{"noaa_ncei": {"api_token": "my-cdo-token"}}``.
 
     Returns
     -------
@@ -97,6 +98,8 @@ def run(
     >>> df.columns.tolist()
     ['asset_id', 'timestamp', 'lat', 'lon', 'nasa_temperature_2m', ...]
     """
+    if not math.isfinite(bbox_radius_km) or bbox_radius_km <= 0:
+        raise ValueError("bbox_radius_km must be positive and finite.")
     if sources is None:
         sources = ["nasa_power"]
     if source_kwargs is None:
@@ -111,7 +114,7 @@ def run(
     if features == "all":
         feature_names = list(_FEATURE_MAP.keys())
     else:
-        feature_names = list(features)
+        feature_names = [features] if isinstance(features, str) else list(features)
         for feat_name in feature_names:
             if feat_name not in _FEATURE_MAP:
                 raise ValueError(f"Unknown feature '{feat_name}'. Valid: {list(_FEATURE_MAP)}")
@@ -122,14 +125,18 @@ def run(
 
     # Build a bounding box that covers ALL assets (plus a margin), so grid and
     # station sources see the full asset extent rather than a single centroid.
+    if not assets.count:
+        raise ValueError("The registry contains no usable assets.")
     asset_lats = assets.assets["lat"].values
     asset_lons = assets.assets["lon"].values
     margin_deg = bbox_radius_km / 111.0
+    edge = min(90, max(abs(asset_lats)) + margin_deg)
+    lon_margin = min(180, margin_deg / math.cos(math.radians(edge)))
     bbox = BoundingBox(
         min_lat=max(float(asset_lats.min()) - margin_deg, -90.0),
         max_lat=min(float(asset_lats.max()) + margin_deg, 90.0),
-        min_lon=max(float(asset_lons.min()) - margin_deg, -180.0),
-        max_lon=min(float(asset_lons.max()) + margin_deg, 180.0),
+        min_lon=max(float(asset_lons.min()) - lon_margin, -180.0),
+        max_lon=min(float(asset_lons.max()) + lon_margin, 180.0),
     )
 
     # Unique asset locations for point-based sources: one fetch per location so
@@ -163,7 +170,7 @@ def run(
                 raw = adapter.fetch(bbox, start_dt, end_dt)
         except Exception as exc:
             warnings.warn(
-                f"Source '{source_name}' failed: {exc}. Skipping.",
+                f"Source '{source_name}' failed ({type(exc).__name__}). Skipping.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -194,6 +201,7 @@ def run(
         dup_cols = [c for c in result.columns if c.endswith("_dup")]
         result = result.drop(columns=dup_cols)
 
+    result = result.sort_values(["asset_id", "timestamp"]).reset_index(drop=True)
     # Apply feature computations
     for feat_name in feature_names:
         module_path, class_name = _FEATURE_MAP[feat_name]
@@ -206,7 +214,7 @@ def run(
                 result = feat_cls().compute(result)
         except Exception as exc:
             warnings.warn(
-                f"Feature '{feat_name}' failed: {exc}. Skipping.",
+                f"Feature '{feat_name}' failed ({type(exc).__name__}). Skipping.",
                 UserWarning,
                 stacklevel=2,
             )

@@ -88,6 +88,9 @@ def csv_report(snapshot: dict, scope: str) -> str:
         "standard",
         "fleet_percentile",
         "sample_hours",
+        "driver_hours",
+        "driver_source",
+        "peak_at",
         "source",
         "status",
         "planned_date",
@@ -104,6 +107,7 @@ def csv_report(snapshot: dict, scope: str) -> str:
             "data_as_of",
             "forecast_method",
             "score_interpretation",
+            "policy",
         ]
     )
     for asset in report_assets(snapshot, scope):
@@ -115,6 +119,7 @@ def csv_report(snapshot: dict, scope: str) -> str:
                 snapshot["as_of"],
                 snapshot["forecast_method"],
                 "Daily environmental exposure (0-100), not a failure probability.",
+                snapshot.get("policy", ""),
             ]
         )
     return out.getvalue()
@@ -139,13 +144,19 @@ def html_report(snapshot: dict, scope: str) -> str:
         outlook = (
             f"{peak_score:g}/100 on {peak_date}" if peak_date else "No scored outlook"
         )
+        peak = (
+            f"<dt>First peak sample</dt><dd>{_report_time(asset['peak_at'])}</dd>"
+            if asset.get("peak_at")
+            else ""
+        )
         entries.append(f"""<article><header><div><span>{h(asset["asset_id"])} · {h(_text(asset.get("asset_type")).replace("_", " ").title())}</span>
           <h2>{h(asset["name"])}</h2></div><b>{h(asset["band"].capitalize())} · {h(asset["score"]) or "Unscored"}</b></header>
           <dl><dt>Site</dt><dd>{h(asset.get("area")) or "Unspecified"} · {h(asset.get("lat"))}, {h(asset.get("lon"))}</dd>
           <dt>Data through</dt><dd>{_report_time(asset.get("observed_at"))}</dd>
           <dt>Exposure driver</dt><dd>{h(asset["driver"]) or "No measurement"}</dd>
           <dt>Indicator value</dt><dd>{h(asset.get("driver_value")) or "—"} {h(asset.get("driver_unit"))} · {h(asset.get("standard"))}</dd>
-          <dt>Weather coverage</dt><dd>{h(asset.get("sample_hours"))} sampled hours · {h(asset.get("source")) or h(_source(snapshot))}</dd>
+          <dt>Leading indicator</dt><dd>{h(asset.get("driver_hours"))} of 24 hours usable · {h(asset.get("driver_source")) or h(_source(snapshot))}</dd>
+          {peak}<dt>Weather coverage</dt><dd>{h(asset.get("sample_hours"))} sampled hours · {h(asset.get("source")) or h(_source(snapshot))}</dd>
           <dt>Recommended review</dt><dd>{h(asset["action"])}</dd>
           <dt>Outlook peak</dt><dd>{h(outlook)} · {h(snapshot["forecast_method"])}</dd>
           <dt>Inspection</dt><dd>{h(asset["status"]).capitalize()}</dd>
@@ -174,6 +185,6 @@ dl{{margin:5pt 0}}dt,dd{{padding:1pt 0}}small,header span{{font-size:8pt}}
 <p><small>Prepared {h(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))} · Data through {_report_time(snapshot["as_of"])}</small></p>
 <section><h2>{h(scope_label)}</h2><p>{len(assets)} asset{"s" if len(assets) != 1 else ""} in scope. Scores summarize environmental exposure on a 0–100 scale. Prioritize engineering review using local condition records, loading, accessibility and crew procedures.</p></section>
 {"".join(entries) or "<p>No assets meet this selection.</p>"}
-<section><h2>Method and limitations</h2><p>{h(snapshot.get("methodology"))}</p><p>Outlook method: {h(snapshot["forecast_method"])}</p>
+<section><h2>Method and limitations</h2><p>Screening policy · {h(snapshot.get("policy"))}</p><p>{h(snapshot.get("methodology"))}</p><p>Outlook method: {h(snapshot["forecast_method"])}</p>
 <p>Exposure scores do not estimate failure probability or establish safe working conditions. Missing measurements limit coverage.</p></section>
 </body></html>"""

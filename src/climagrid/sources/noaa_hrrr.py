@@ -34,7 +34,7 @@ _HRRR_FIELDS = {
     "UGRD:10 m": "_hrrr_u_wind",          # combined with VGRD for speed/direction
     "VGRD:10 m": "_hrrr_v_wind",
     "RH:2 m": "hrrr_relative_humidity_2m",
-    "APCP:surface": "hrrr_precipitation_rate",
+    "PRATE:surface": "hrrr_precipitation_rate",
     "DSWRF:surface": "hrrr_solar_irradiance_ghi",
     "SNOD:surface": "hrrr_snow_depth",
 }
@@ -123,9 +123,16 @@ class HrrrAdapter(BaseEnvironmentalSource):
         for search_str, col_name in _HRRR_FIELDS.items():
             try:
                 ds = H.xarray(search_str, remove_grib=True)
-                df_var = self._extract_bbox(ds, bbox, col_name, dt)
+                valid_at = dt + timedelta(hours=self._fxx)
+                df_var = self._extract_bbox(ds, bbox, col_name, valid_at)
+                if df_var.empty:
+                    continue
+                if col_name == "hrrr_precipitation_rate":
+                    # GRIB PRATE is water mass flux in kg m^-2 s^-1.
+                    df_var[col_name] *= 3600
                 frames.append(df_var)
-            except Exception:
+            except Exception as exc:
+                warnings.warn(f"HRRR {search_str} unavailable at {dt}: {exc}", RuntimeWarning, stacklevel=2)
                 continue
 
         if not frames:

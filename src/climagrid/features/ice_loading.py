@@ -1,27 +1,15 @@
-"""
-IceLoadingRisk: ice accretion risk on overhead conductors.
+"""Weather screen for icing conditions, retained under its historical SDK name.
 
-Based on ASCE 7-22 (Minimum Design Loads and Associated Criteria for
-Buildings and Other Structures) Chapter 10 (Ice Loads) conditions,
-combined with the NOAA/NWS ice storm criteria.
-
-This is a SIMPLIFIED screening heuristic: a normalized combination of
-temperature, precipitation, and wind factors. It is not the ASCE 7-22
-ice-load (radial ice-thickness) calculation, which requires freezing-rain
-accretion modeling. Use it for relative screening, not design loads.
-
-Ice accretion risk is HIGH when:
-- Air temperature is between -10°C and +2°C (supercooled liquid water zone)
-- Precipitation is occurring (freezing rain)
-- Wind speed > 5 m/s (driving freezing rain onto conductors)
-
-The output is normalized to [0, 1] for use as an ML feature.
+Precipitation phase, ice thickness and structural loads are unknown.
+The temperature window, wind scaling and geometric mean are heuristics.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from climagrid.features.hourly import hourly_measure
 
 
 class IceLoadingRisk:
@@ -70,46 +58,15 @@ class IceLoadingRisk:
         """Add feat_ice_loading_risk column [0, 1]. Returns a copy."""
         df = df.copy()
 
-        temp = self._get_col(df, self._temp_col, ["nasa_temperature_2m", "ncei_temperature_max"])
-        precip = self._get_col(df, self._precip_col, ["nasa_precipitation", "ncei_precipitation_daily"])
-        wind = self._get_col(df, self._wind_col, ["nasa_wind_speed_10m", "ncei_wind_speed"])
-
-        if temp is None:
-            df["feat_ice_loading_risk"] = float("nan")
-            return df
-
-        # Temperature factor: peaks at 0°C, zero outside [min, max]
-        temp_factor = np.where(
-            (temp >= self._temp_ice_min_c) & (temp <= self._temp_ice_max_c),
-            1.0 - np.abs(temp) / max(abs(self._temp_ice_min_c), abs(self._temp_ice_max_c)),
-            0.0,
-        )
-        temp_factor = np.clip(temp_factor, 0.0, 1.0)
-
-        # Precipitation factor: normalized 0-1 capped at 10 mm/hr
-        if precip is not None:
-            precip_factor = np.where(
-                precip >= self._precip_threshold,
-                np.clip(precip / 10.0, 0.0, 1.0),
-                0.0,
-            )
-        else:
-            precip_factor = np.where(temp_factor > 0, 0.5, 0.0)
-
-        # Wind factor: normalized 0-1, capped at 20 m/s
-        wind_factor = np.clip(wind / 20.0, 0.0, 1.0) if wind is not None else 0.5
-
-        # Combined risk: geometric mean of factors (requires ALL conditions)
-        risk = (temp_factor * precip_factor * wind_factor) ** (1.0 / 3.0)
-        df["feat_ice_loading_risk"] = np.clip(risk, 0.0, 1.0)
-
+        if not self._temp_ice_min_c < 0 < self._temp_ice_max_c or self._precip_threshold < 0:
+            raise ValueError("Check the icing temperature window and precipitation threshold.")
+        temp = hourly_measure(df, self._temp_col, "nasa_temperature_2m")
+        precip = hourly_measure(df, self._precip_col, "nasa_precipitation")
+        wind = hourly_measure(df, self._wind_col, "nasa_wind_speed_10m")
+        inside = temp.between(self._temp_ice_min_c, self._temp_ice_max_c)
+        span = max(abs(self._temp_ice_min_c), abs(self._temp_ice_max_c))
+        temperature = (1 - temp.abs() / span).where(inside, 0)
+        wet = (precip / 10).clip(0, 1).where(precip >= self._precip_threshold, 0)
+        valid = temp.notna() & (wind >= 0) & (precip >= 0)
+        df["feat_ice_loading_risk"] = np.cbrt((temperature * wet * (wind / 20).clip(0, 1)).where(valid))
         return df
-
-    @staticmethod
-    def _get_col(df: pd.DataFrame, primary: str, fallbacks: list[str]):
-        if primary in df.columns:
-            return df[primary].values
-        for fb in fallbacks:
-            if fb in df.columns:
-                return df[fb].values
-        return None
