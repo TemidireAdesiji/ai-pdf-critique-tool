@@ -256,3 +256,60 @@ def test_old_snapshot_is_rescreened_without_losing_work_or_scenario(client, tmp_
     assert restored == decision.json()
     assert restored["assets"][0]["peak_at"] == "2025-08-18T14:00:00+00:00"
     assert restored["assets"][0]["events"][0]["note"] == "Observation reviewed"
+
+
+def test_public_demo_boundaries_reset_expiry_and_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "climagrid.operations.server.clock",
+        type("Timer", (), {"monotonic": staticmethod(lambda: 600)}),
+    )
+    from climagrid.operations.store import WorkspaceStore
+
+    app = create_app(tmp_path, public_demo=True)
+    with (
+        TestClient(app, base_url="https://example.org", headers=HEADERS) as a,
+        TestClient(app, base_url="https://example.org", headers=HEADERS) as b,
+    ):
+        start = a.get("/api/workspace")
+        cookie = start.headers["set-cookie"]
+        assert all(
+            part in cookie for part in ("__Host-", "Secure", "HttpOnly", "Max-Age=3600")
+        )
+        assert start.json()["public_demo"] and not start.json()["pdf_available"]
+        assert "frame-ancestors 'none'" in start.headers["content-security-policy"]
+        assert a.post("/api/weather/nasa-power", json={}).status_code == 403
+        assert (
+            a.post(
+                "/api/workspace/reset", headers={"sec-fetch-site": "cross-site"}
+            ).status_code
+            == 403
+        )
+        assert upload(a, "assets", EQUIPMENT).status_code == 200
+        assert (
+            upload(b, "assets", EQUIPMENT.replace("Test bank", "Other")).status_code
+            == 200
+        )
+        assert upload(a, "weather", WEATHER).json()["assets"][0]["score"] == 100
+        assert b.get("/api/workspace").json()["assets"][0]["score"] is None
+        oversized = "asset_id,lat,lon\n" + "".join(f"{i},40,40\n" for i in range(101))
+        assert upload(a, "assets", oversized).status_code == 422
+        assert a.post("/api/workspace/reset").json() == start.json()
+        assert (
+            a.post("/api/workspace/select", json={"mode": "utility"}).json()["assets"]
+            == []
+        )
+        assert b.get("/api/workspace").json()["assets"][0]["name"] == "Other"
+        store = WorkspaceStore(tmp_path, public=True)
+        with store.connect() as db:
+            db.execute("UPDATE expiry SET deadline=0")
+        store.expire()
+        with store.connect() as db:
+            for table in ("inspection", "inspection_event", "workspace", "expiry"):
+                assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+        assert b.get("/api/workspace").json() == start.json()
+        for _ in range(46):
+            status = b.post("/api/workspace/select", json={}).status_code
+            if status == 429:
+                break
+        assert status == 429
+        assert b.get("/api/health").status_code == 200

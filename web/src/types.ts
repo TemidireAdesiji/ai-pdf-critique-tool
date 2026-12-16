@@ -68,6 +68,7 @@ export interface Basemap {
 export interface Workspace {
   basemap: Basemap | null
   pdf_available: boolean
+  public_demo: boolean
   storage_mode: 'browser' | 'workstation'
   mode: WorkspaceMode
   name: string

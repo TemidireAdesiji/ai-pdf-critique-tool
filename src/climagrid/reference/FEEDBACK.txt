@@ -1,0 +1,17 @@
+ClimaGrid technical review | Use synthetic examples only
+Do not include private locations, identifiers, utility files or credentials.
+
+Date and software revision / policy
+Reviewer role and organization (optional)
+Browser or GIS reader and version
+Synthetic site ID, input file hash and reproduction steps
+Expected value, units, usable hours and assumptions
+Actual value, missingness and differences
+GIS key counts, coordinates and unknown values
+Time to complete, confusing steps and accessibility barriers
+Inspection relevance, disagreements and potential harms
+Negative findings, unresolved questions and suggested improvements
+Severity, follow-up owner and recommendation (stop, revise or proceed)
+
+Send a sanitized summary to temidireadesiji@gmail.com with subject
+ClimaGrid engineering feedback. Use the same address for pilot inquiries.

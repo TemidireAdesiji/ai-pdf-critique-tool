@@ -165,6 +165,12 @@ export function Methodology({ data }: { data: Workspace }) {
               <Layers3 size={13} />
               Apache 2.0 source <ExternalLink size={12} />
             </a>
+            <a href="mailto:temidireadesiji@gmail.com?subject=ClimaGrid%20engineering%20feedback&amp;body=Synthetic%20case%20ID%3A%0AExpected%3A%0AObserved%3A%0ALimitations%3A%0AExclude%20all%20utility%20data.">
+              Email feedback
+            </a>
+            <a href="mailto:temidireadesiji@gmail.com?subject=ClimaGrid%20controlled%20pilot&amp;body=Please%20describe%20your%20objective%20without%20sensitive%20data.">
+              Request a pilot
+            </a>
             <a href="/maps/SOURCES.txt" target="_blank" rel="noreferrer">
               Map credits <ExternalLink size={12} />
             </a>

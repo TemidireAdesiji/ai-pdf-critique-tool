@@ -31,6 +31,8 @@ For a utility pilot, import the equipment register, load public NASA POWER histo
 
 ## Evaluate ClimaGrid
 
+See the [public deployment guide](docs/public_demo.md) for the isolated demo image and its security limits. Use only synthetic data on a public service.
+
 Start with **Methodology → Verify the calculations**. Six synthetic cases include hand calculations, missing observations and text IDs with leading zeros. Download the kit and compare the results in your GIS or with `climagrid screen`. A separate public-weather experiment tests the optional forecast model against simple baselines.
 
 - [Independent evaluation and GIS exchange](docs/evaluation.md) covers file-based workflows alongside existing systems, including considerations for NISC and Esri users.

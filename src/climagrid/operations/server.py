@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import time as clock
+from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,6 +19,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -35,7 +39,7 @@ from .imports import (
     parse_upload,
 )
 from .reports import csv_report, html_report, pdf_renderer, report_assets
-from .store import WorkspaceChanged, WorkspaceStore, cached_demo
+from .store import DemoFull, WorkspaceChanged, WorkspaceStore, cached_demo
 
 Mode = Literal["demo", "utility"]
 COOKIE = "climagrid_workspace"
@@ -70,6 +74,7 @@ def create_app(
     static_dir: Path | None = None,
     *,
     local_workspace: bool = False,
+    public_demo: bool = False,
     basemap_path: Path | None = None,
 ) -> FastAPI:
     if basemap_path and not local_workspace:
@@ -77,7 +82,9 @@ def create_app(
             "--basemap requires --local-workspace on a trusted workstation."
         )
     basemap = RasterBasemap(basemap_path) if basemap_path else None
-    store = WorkspaceStore(directory)
+    if public_demo and local_workspace:
+        raise ValueError("Public and workstation modes are mutually exclusive.")
+    store = WorkspaceStore(directory, public=public_demo)
     if not local_workspace:
         # Prepare once before accepting concurrent first visits. Inspection
         # records are overlaid separately for each browser session.
@@ -91,17 +98,56 @@ def create_app(
             "basemap": basemap.info
             if basemap and snapshot["mode"] == "utility"
             else None,
-            "pdf_available": pdf_renderer() is not None,
+            "public_demo": public_demo,
+            "pdf_available": not public_demo and pdf_renderer() is not None,
             "storage_mode": "workstation" if local_workspace else "browser",
         }
 
+    async def sweep():
+        while True:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(store.expire)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if not public_demo:
+            yield
+            return
+        store.expire()
+        task = asyncio.create_task(sweep())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
     app = FastAPI(
-        title="ClimaGrid Operations", docs_url=None, redoc_url=None, openapi_url=None
+        lifespan=lifespan,
+        title="ClimaGrid Operations",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
 
     if local_workspace:
         app.add_middleware(
             TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]
+        )
+
+    # One process per public instance. Global budgets also bound anonymous
+    # traffic when a proxy masks client addresses or cookies are discarded.
+    minute = 0
+    reads = writes = active = 0
+
+    @app.exception_handler(DemoFull)
+    async def busy(_request: Request, _exc: DemoFull):
+        return JSONResponse({"detail": "Demo at capacity. Try again later."}, 503)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_body(_request: Request, _exc: RequestValidationError):
+        return JSONResponse(
+            {"detail": "Check the submitted fields and try again."}, 422
         )
 
     @app.middleware("http")
@@ -121,7 +167,41 @@ def create_app(
                     },
                     413,
                 )
-        response = await call_next(request)
+        nonlocal minute, reads, writes, active
+        limited = (
+            public_demo
+            and request.url.path.startswith("/api/")
+            and request.url.path != "/api/health"
+        )
+        if limited:
+            if (
+                request.headers.get("sec-fetch-site") == "cross-site"
+                and request.method != "GET"
+            ):
+                return JSONResponse({"detail": "Use the demo directly."}, 403)
+            if request.url.path in {
+                "/api/weather/nasa-power",
+                "/api/reports/maintenance.pdf",
+            }:
+                return JSONResponse({"detail": "Unavailable on the public demo."}, 403)
+            window = int(clock.monotonic() // 60)
+            if window != minute:
+                minute, reads, writes = window, 0, 0
+            write = request.method != "GET"
+            if active >= 4 or reads >= 300 or (write and writes >= 45):
+                return JSONResponse(
+                    {"detail": "Demo busy. Retry in one minute."},
+                    429,
+                    headers={"Retry-After": "60"},
+                )
+            reads += 1
+            writes += int(write)
+            active += 1
+        try:
+            response = await call_next(request)
+        finally:
+            if limited:
+                active -= 1
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = (
@@ -134,6 +214,9 @@ def create_app(
             "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
             "object-src 'none'; base-uri 'none'; form-action 'self'"
         )
+        if public_demo:
+            response.headers["Content-Security-Policy"] += "; frame-ancestors 'none'"
+            response.headers["X-Frame-Options"] = "DENY"
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -154,16 +237,17 @@ def create_app(
     def session(request: Request, response: Response) -> str:
         if local_workspace:
             return store.local_session()
-        key, token = store.session(request.cookies.get(COOKIE))
+        cookie = "__Host-climagrid" if public_demo else COOKIE
+        key, token = store.session(request.cookies.get(cookie))
         if token:
             response.set_cookie(
-                COOKIE,
+                cookie,
                 token,
                 httponly=True,
                 samesite="lax",
-                secure=request.url.scheme == "https",
+                secure=public_demo or request.url.scheme == "https",
                 path="/",
-                max_age=60 * 60 * 24 * 365,
+                max_age=3600 if public_demo else 60 * 60 * 24 * 365,
             )
         return key
 
@@ -178,6 +262,13 @@ def create_app(
                 if tile
                 else Response(status_code=204)
             )
+
+    if public_demo:
+
+        @app.post("/api/workspace/reset")
+        def reset(key: str = Depends(session)):
+            store.reset(key)
+            return payload(key)
 
     @app.get("/api/evaluation")
     def evaluation():

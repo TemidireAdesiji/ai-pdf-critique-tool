@@ -19,7 +19,7 @@ import {
   PanelLeft,
   X,
 } from 'lucide-react'
-import { loadWorkspace, selectWorkspace } from './api'
+import { loadWorkspace, resetDemo, selectWorkspace } from './api'
 import type { ImportKind, Workspace, WorkspaceMode } from './types'
 import { dateLabel, isReview } from './format'
 import { Overview, TerritoryPage } from './Overview'
@@ -103,6 +103,7 @@ function WorkspaceDialog({
   useEffect(() => {
     ref.current?.showModal()
   }, [])
+  const [confirmReset, setConfirmReset] = useState(false)
   const choose = async (mode: WorkspaceMode) => {
     if (mode === data.mode) {
       onClose()
@@ -136,7 +137,11 @@ function WorkspaceDialog({
             <X size={18} />
           </button>
         </div>
-        <p>Explore the sample cooperative or work with your own equipment and observations.</p>
+        <p>
+          {data.public_demo
+            ? 'Use synthetic files only. This public session lasts up to one hour and may end on restart.'
+            : 'Explore the sample cooperative or work with your own equipment and observations.'}
+        </p>
         {(['demo', 'utility'] as const).map((mode) => (
           <button
             disabled={busy}
@@ -148,7 +153,13 @@ function WorkspaceDialog({
               {mode === 'demo' ? <FlaskConical /> : <Building2 />}
             </span>
             <span>
-              <strong>{mode === 'demo' ? 'Cascade Electric Cooperative' : 'My utility'}</strong>
+              <strong>
+                {mode === 'demo'
+                  ? 'Cascade Electric Cooperative'
+                  : data.public_demo
+                    ? 'Test imports'
+                    : 'My utility'}
+              </strong>
               <small>
                 {mode === 'demo'
                   ? 'Synthetic assets and weather'
@@ -158,11 +169,39 @@ function WorkspaceDialog({
             {data.mode === mode ? <Check size={18} /> : <ChevronRight size={18} />}
           </button>
         ))}
-        <p className="storage-hint">
-          {data.storage_mode === 'workstation'
-            ? 'Workstation storage · Available across local browser profiles.'
-            : 'Browser-isolated storage · Return in this browser profile to resume.'}
-        </p>
+        {data.public_demo ? (
+          <div className="storage-hint">
+            {confirmReset && (
+              <p role="alert">
+                This clears test imports and inspection edits in this browser session.
+              </p>
+            )}
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                if (!confirmReset) return setConfirmReset(true)
+                setBusy(true)
+                try {
+                  onChange(await resetDemo())
+                  onClose()
+                  navigate('overview')
+                } catch (err) {
+                  setError((err as Error).message)
+                  setBusy(false)
+                }
+              }}
+            >
+              {confirmReset ? 'Clear session and restore demo' : 'Reset demo'}
+            </button>
+          </div>
+        ) : (
+          <p className="storage-hint">
+            {data.storage_mode === 'workstation'
+              ? 'Workstation storage · Available across local browser profiles.'
+              : 'Browser-isolated storage · Return in this browser profile to resume.'}
+          </p>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -394,6 +433,15 @@ export default function App() {
           )}
         </header>
         <main id="main-content" ref={mainRef} tabIndex={-1}>
+          {data?.public_demo && (
+            <aside className="public-notice">
+              <span>
+                <strong>Public demo</strong> · Synthetic data only. Never enter confidential utility
+                information.
+              </span>
+              <a href="#methodology">Verify calculations →</a>
+            </aside>
+          )}
           {!data && (
             <div className="load-state" role="status">
               {loadError ? (

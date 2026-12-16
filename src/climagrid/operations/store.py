@@ -19,6 +19,10 @@ from .imports import MAX_ASSETS, MAX_OBSERVATIONS, ImportProblem
 from .reports import _cell
 
 
+class DemoFull(Exception):
+    pass
+
+
 class WorkspaceChanged(Exception):
     """Another tab changed the workspace while this request was in progress."""
 
@@ -38,12 +42,14 @@ def _dump(value: object) -> str:
 
 
 class WorkspaceStore:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, public: bool = False):
+        self.public = public
         directory.mkdir(exist_ok=True, parents=True, mode=0o700)
         self.path = directory / "operations.sqlite3"
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS expiry (key TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS workspace (
                     key TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'demo',
                     revision INTEGER NOT NULL DEFAULT 0,
@@ -74,15 +80,58 @@ class WorkspaceStore:
         finally:
             db.close()
 
+    @staticmethod
+    def _delete(db: sqlite3.Connection, key: str) -> None:
+        db.execute("DELETE FROM inspection_event WHERE workspace_key=?", (key,))
+        db.execute("DELETE FROM inspection WHERE workspace_key=?", (key,))
+        db.execute("DELETE FROM workspace WHERE key=?", (key,))
+        db.execute("DELETE FROM expiry WHERE key=?", (key,))
+
+    def expire(self):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for row in db.execute(
+                "SELECT key FROM expiry WHERE deadline<=unixepoch()"
+            ).fetchall():
+                self._delete(db, row[0])
+
+    def reset(self, key: str):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM workspace WHERE key=?", (key,)).fetchone():
+                raise WorkspaceChanged
+            db.execute("DELETE FROM inspection_event WHERE workspace_key=?", (key,))
+            db.execute("DELETE FROM inspection WHERE workspace_key=?", (key,))
+            db.execute(
+                """UPDATE workspace SET revision=revision+1, mode='demo',
+                assets='[]',observations='[]',scenario='[]',analysis=NULL WHERE key=?""",
+                (key,),
+            )
+            self._seed_demo(db, key)
+
     def session(self, cookie: str | None) -> tuple[str, str | None]:
         with self.connect() as db:
+            if self.public:
+                db.execute("BEGIN IMMEDIATE")
             if cookie and len(cookie) <= 128:
                 key = hashlib.sha256(cookie.encode()).hexdigest()
-                if db.execute("SELECT 1 FROM workspace WHERE key=?", (key,)).fetchone():
+                query = (
+                    "SELECT 1 FROM expiry WHERE key=? AND deadline>unixepoch()"
+                    if self.public
+                    else "SELECT 1 FROM workspace WHERE key=?"
+                )
+                if db.execute(query, (key,)).fetchone():
                     return key, None
+            if (
+                self.public
+                and db.execute("SELECT COUNT(*) FROM expiry").fetchone()[0] >= 100
+            ):
+                raise DemoFull
             token = secrets.token_urlsafe(32)
             key = hashlib.sha256(token.encode()).hexdigest()
             db.execute("INSERT INTO workspace(key) VALUES (?)", (key,))
+            if self.public:
+                db.execute("INSERT INTO expiry VALUES(?,unixepoch()+3600)", (key,))
             self._seed_demo(db, key)
             return key, token
 
@@ -122,6 +171,8 @@ class WorkspaceStore:
             row = db.execute(
                 "SELECT mode, analysis, revision FROM workspace WHERE key=?", (key,)
             ).fetchone()
+            if row is None:
+                raise WorkspaceChanged
             mode = row["mode"]
             if expected_mode and mode != expected_mode:
                 raise WorkspaceChanged
@@ -281,6 +332,8 @@ class WorkspaceStore:
             current = db.execute(
                 "SELECT * FROM workspace WHERE key=?", (key,)
             ).fetchone()
+        if current is None:
+            raise WorkspaceChanged
         assets = {a["asset_id"]: a for a in json.loads(current["assets"])}
         observations = {
             (r["asset_id"], r["timestamp"]): r
@@ -336,6 +389,12 @@ class WorkspaceStore:
         ):
             raise ImportProblem(
                 f"A workspace supports {MAX_ASSETS:,} assets and {MAX_OBSERVATIONS:,} hourly records per weather dataset."
+            )
+        if self.public and (
+            len(assets) > 100 or max(len(observations), len(scenario)) > 5000
+        ):
+            raise ImportProblem(
+                "Public demo limit reached. Use up to 100 sites and 5,000 rows per weather dataset."
             )
         asset_rows = list(assets.values())
         weather_rows = list(observations.values())

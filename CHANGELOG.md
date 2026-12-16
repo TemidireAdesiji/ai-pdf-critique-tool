@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Operations and evaluation
+- Add an optional browser dashboard, isolated public demo container and offline evaluation kit.
+- Add CSV and WGS84 Point screening through the SDK and CLI. Preserve the original feature interfaces.
+- Correct weather units, time windows, missing inputs, forecast validation and proxy labels. Previously generated values can change. See the engineering audit before comparing results.
+
 ### Fixed
 - `ForecastConfig(calibrate_intervals=True, calibration_method=...)` is now applied: `LightGBMForecaster.fit()` holds out the last `calibration_days` (after an embargo gap) and calibrates with the configured method, so `evaluate()` and `history_ablation()` also calibrate. `calibrate()` without a `method` now uses `config.calibration_method` instead of always `"normalized"`. The Kaggle training notebook now relies on `fit()`, so saved models use the configured (Mondrian by default) calibration.
 - `build_supervised_frame` now uses calendar-day offsets: missing days are filled before computing lags, rolling windows and horizon targets, so a gap in the data no longer makes a later day count as the next day.

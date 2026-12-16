@@ -176,6 +176,13 @@ export function ImportDialog({
       onClose={onClose}
       busy={busy}
     >
+      {data.public_demo && !done && (
+        <p className="public-notice">
+          Use synthetic files only. No real equipment IDs, locations or private records. Limit 100
+          sites and 5,000 rows per weather dataset. Test files are stored temporarily on this server
+          for up to one hour.
+        </p>
+      )}
       {done ? (
         <>
           <div className="wf-import-success">

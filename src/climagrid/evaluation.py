@@ -49,7 +49,14 @@ def reference_checks() -> dict:
 def reference_archive() -> bytes:
     files = {
         name: (REFERENCE / name).read_bytes()
-        for name in ("assets.csv", "weather.csv", "expected.csv", "README.txt")
+        for name in (
+            "assets.csv",
+            "weather.csv",
+            "expected.csv",
+            "README.txt",
+            "PILOT.txt",
+            "FEEDBACK.txt",
+        )
     }
     files["computed.geojson"] = exposure_geojson(
         {**reference_screen(), "mode": "demo"}

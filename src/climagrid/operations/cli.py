@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 
 
 @click.command()
+@click.option(
+    "--public-demo",
+    is_flag=True,
+    help="Isolated, temporary evaluation behind an HTTPS proxy.",
+)
 @click.option(
     "--host", default="127.0.0.1", show_default=True, help="Address to listen on."
 )
@@ -30,6 +37,7 @@ import click
     help="Raster MBTiles archive for a local utility workspace.",
 )
 def main(
+    public_demo: bool,
     host: str,
     port: int,
     data_dir: Path | None,
@@ -49,19 +57,38 @@ def main(
         raise click.ClickException(
             "--local-workspace requires --host 127.0.0.1 or localhost. Use browser-isolated mode for a hosted demo."
         )
+    if public_demo and (local_workspace or basemap or data_dir):
+        raise click.ClickException(
+            "The public demo uses a dedicated temporary directory."
+        )
     if data_dir is None:
         data_dir = (
             Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
             / "climagrid"
             / "operations"
         )
-    try:
-        app = create_app(
-            data_dir, local_workspace=local_workspace, basemap_path=basemap
+    with ExitStack() as resources:
+        if public_demo:
+            data_dir = Path(
+                resources.enter_context(TemporaryDirectory(prefix="climagrid-"))
+            )
+        try:
+            app = create_app(
+                data_dir,
+                local_workspace=local_workspace,
+                basemap_path=basemap,
+                public_demo=public_demo,
+            )
+        except (ValueError, sqlite3.DatabaseError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        uvicorn.run(
+            app,
+            host=host,
+            port=port,
+            access_log=False,
+            limit_concurrency=24 if public_demo else None,
+            proxy_headers=not public_demo,
         )
-    except (ValueError, sqlite3.DatabaseError) as exc:
-        raise click.ClickException(str(exc)) from exc
-    uvicorn.run(app, host=host, port=port, access_log=False)
 
 
 if __name__ == "__main__":

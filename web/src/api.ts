@@ -59,3 +59,5 @@ export const fetchPublicWeather = (id: string, endDate: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ asset_id: id, end_date: endDate }),
   })
+
+export const resetDemo = () => request('/api/workspace/reset', { method: 'POST' })

@@ -81,7 +81,7 @@ export function AssetDetail({
         <button aria-pressed={tab === 'inspection'} onClick={() => setTab('inspection')}>
           Inspection record
         </button>
-        {!isDemo && (
+        {!isDemo && !data.public_demo && (
           <button aria-pressed={tab === 'weather'} onClick={() => setTab('weather')}>
             Public weather
           </button>

@@ -140,7 +140,7 @@ function AssetList({ data, inspections, onAsset, onImport, onWeather }: AssetLis
         action={
           !inspections && (
             <div className="wf-actions">
-              {data.mode === 'utility' && data.assets.length > 0 && (
+              {!data.public_demo && data.mode === 'utility' && data.assets.length > 0 && (
                 <button className="wf-btn wf-secondary" onClick={onWeather}>
                   <Download size={15} />
                   Load public weather
