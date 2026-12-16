@@ -62,3 +62,26 @@ test('methodology offers sanitized feedback and pilot email drafts', async ({ pa
     expect(draft.searchParams.get('body')).toContain(guidance)
   }
 })
+
+test('evaluation context, reference date and import guidance are distinct', async ({ page }) => {
+  // Use the normal local fixture with the public workspace presentation enabled.
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), public_demo: true } })
+  })
+  await page.goto('/')
+  const context = page.getByRole('complementary', { name: 'Evaluation context' })
+  await expect(context).toContainText('Evaluation workspace · Representative synthetic dataset.')
+  await expect(context).not.toContainText('confidential')
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.locator('.data-date:visible, .mobile-scenario-date:visible')).toHaveText(
+      'Reference scenario date · Aug 18, 2025',
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.getByRole('button', { name: 'Import assets', exact: true }).first().click()
+  const upload = page.getByRole('button', { name: /Choose CSV or GeoJSON/ })
+  await expect(upload).toHaveAccessibleDescription(/Use synthetic files only.*confidential/)
+  await expect(page.getByRole('dialog').locator('.wf-notice')).toHaveCount(1)
+})

@@ -30,11 +30,13 @@ function pathFor(series: ChartPoint[], x: (p: ChartPoint) => number, y: (n: numb
 export function StressChart({
   history,
   forecast,
+  synthetic = false,
   large = false,
   label = 'Fleet mean exposure',
 }: {
   history: Point[]
   forecast: Point[]
+  synthetic?: boolean
   large?: boolean
   label?: string
 }) {
@@ -243,22 +245,22 @@ export function StressChart({
       {active && (
         <span className="chart-tooltip" role="status">
           {dateLabel(active.date, { month: 'short', day: 'numeric' })} ·{' '}
-          {active.future ? 'Outlook' : 'Observed'} <b>{active.score ?? 'Unscored'}</b>
+          {active.future ? 'Outlook' : synthetic ? 'Reference scenario' : 'Observed'} <b>{active.score ?? 'Unscored'}</b>
         </span>
       )}
     </div>
   )
 }
-export function ChartKey({ future = 'Outlook' }: { future?: string }) {
+export function ChartKey({ synthetic, future = 'Outlook' }: { synthetic: boolean; future?: string }) {
   return (
     <div className="chart-key">
       <span>
         <i />
-        Observed
+        {synthetic ? 'Reference history' : 'Observed'}
       </span>
       <span>
         <i />
-        {future}
+        {synthetic ? 'Scenario outlook' : future}
       </span>
     </div>
   )

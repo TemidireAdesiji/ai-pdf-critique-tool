@@ -125,11 +125,12 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
                   <CalendarDays size={13} />
                   {source}
                 </span>
-                <ChartKey future={synthetic ? 'Scenario' : 'Forecast'} />
+                <ChartKey synthetic={synthetic} future="Forecast" />
               </div>
             </div>
             <div className="large-chart-wrap">
               <StressChart
+                synthetic={synthetic}
                 large
                 history={history}
                 forecast={forecast}

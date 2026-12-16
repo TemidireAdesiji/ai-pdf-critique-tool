@@ -115,6 +115,7 @@ def test_inspection_conflict_history_and_exports(client):
     assert row["note"] == "'=field note" and row["outlook_peak_date"] == "2025-08-19"
     brief = client.get("/api/reports/maintenance.html" + query)
     assert "&lt;training bank&gt;" in brief.text and "<training bank>" not in brief.text
+    assert "Reference scenario date" not in brief.text and "Data through" in brief.text
     assert brief.headers["cache-control"] == "no-store"
     client.post("/api/workspace/select", json={"mode": "demo"})
     assert client.get("/api/reports/maintenance.csv" + query).status_code == 409
@@ -324,6 +325,7 @@ def test_demo_report_and_evaluation_provenance(client):
     assert all("Synthetic demonstration data" in row["data_source"] for row in rows)
     brief = client.get("/api/reports/maintenance.html" + query)
     assert "No actual utility infrastructure or operational records" in brief.text
+    assert "Reference scenario date" in brief.text and "Data through" not in brief.text
     with zipfile.ZipFile(io.BytesIO(client.get("/api/evaluation.zip").content)) as kit:
         assert b"temidire_adesiji@brown.edu" in kit.read("FEEDBACK.txt")
         assert b"synthetic reference cases" in kit.read("README.txt")

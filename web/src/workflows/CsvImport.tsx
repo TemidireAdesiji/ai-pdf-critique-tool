@@ -176,13 +176,6 @@ export function ImportDialog({
       onClose={onClose}
       busy={busy}
     >
-      {data.public_demo && !done && (
-        <p className="public-notice">
-          Use synthetic files only. No real equipment IDs, locations or private records. Limit 100
-          sites and 5,000 rows per weather dataset. Test files are stored temporarily on this server
-          for up to one hour.
-        </p>
-      )}
       {done ? (
         <>
           <div className="wf-import-success">
@@ -217,7 +210,17 @@ export function ImportDialog({
                   ? 'Upload forecast weather for the seven UTC days after your latest observations. The engine applies the same indicators to these inputs.'
                   : 'Calculate exposure from hourly weather measurements linked to your equipment IDs.'}
             </p>
-            {data.mode === 'demo' && (
+            {data.public_demo ? (
+              <div className="wf-notice" id="public-import-guidance">
+                <Info size={17} aria-hidden="true" />
+                <span>
+                  <strong>Use synthetic files only.</strong> Exclude real equipment IDs, locations
+                  and confidential utility records. Imports are stored on this server for up to one
+                  hour. Limit 2 MiB per file and 100 sites per session
+                  {isAssets ? '.' : ', with up to 5,000 rows per weather dataset.'}
+                </span>
+              </div>
+            ) : data.mode === 'demo' && (
               <div className="wf-notice">
                 <Info size={17} />
                 <span>
@@ -251,6 +254,7 @@ export function ImportDialog({
             </div>
             <input
               ref={input}
+              aria-describedby={data.public_demo ? 'public-import-guidance' : undefined}
               type="file"
               accept={isAssets ? '.csv,.geojson,text/csv,application/geo+json' : '.csv,text/csv'}
               className="wf-sr"
@@ -265,6 +269,7 @@ export function ImportDialog({
             <button
               type="button"
               disabled={busy}
+              aria-describedby={data.public_demo ? 'public-import-guidance' : undefined}
               className={'wf-drop ' + (dragging ? 'is-dragging' : '')}
               onClick={() => input.current?.click()}
               onDragOver={(e) => {

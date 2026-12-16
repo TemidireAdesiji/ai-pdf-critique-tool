@@ -203,7 +203,7 @@ export function AssetDetail({
               {isDemo
                 ? 'Synthetic hourly weather'
                 : asset.source || 'No current-day weather source'}{' '}
-              · Latest site observation{' '}
+              · {isDemo ? 'Reference scenario date' : 'Latest site observation'}{' '}
               {asset.observed_at ? dateLabel(asset.observed_at) : 'unavailable'}
             </p>
           </section>
@@ -212,6 +212,7 @@ export function AssetDetail({
               <h3>Recent exposure and outlook</h3>
               <p>{data.forecast_method} · Daily score</p>
               <StressChart
+                synthetic={isDemo}
                 history={recentHistory(asset.history, 7)}
                 forecast={asset.forecast}
                 label={asset.name + ' exposure'}
@@ -283,7 +284,13 @@ export function AssetDetail({
             )}
             <label>
               Field notes
+              {data.public_demo && (
+                <span className="wf-hint" id="public-notes-guidance">
+                  Use synthetic details only. Exclude confidential utility information.
+                </span>
+              )}
               <textarea
+                aria-describedby={data.public_demo ? 'public-notes-guidance' : undefined}
                 rows={4}
                 maxLength={4000}
                 value={note}
