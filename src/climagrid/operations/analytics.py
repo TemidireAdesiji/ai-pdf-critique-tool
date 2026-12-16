@@ -330,7 +330,7 @@ def analyze_assets(
                     driver_source.update(
                         origins[field] for field in inputs if field in origins
                     )
-            if pd.notna(peak_time):
+            if peak_time is not None and pd.notna(peak_time):
                 sample = site_weather.loc[site_weather["timestamp"].eq(peak_time)].iloc[
                     0
                 ]
@@ -390,7 +390,9 @@ def analyze_assets(
                 "driver": driver,
                 "driver_value": _number(row.get(key), 6),
                 "driver_hours": driver_hours,
-                "peak_at": peak_time.isoformat() if pd.notna(peak_time) else None,
+                "peak_at": peak_time.isoformat()
+                if peak_time is not None and pd.notna(peak_time)
+                else None,
                 "peak_inputs": peak_inputs,
                 "driver_source": ", ".join(sorted(driver_source)),
                 "coverage": trace,
