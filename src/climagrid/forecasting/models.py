@@ -171,7 +171,7 @@ class LightGBMForecaster:
     def _season_index(dates: Any) -> np.ndarray:
         """Meteorological season per date: 0=DJF, 1=MAM, 2=JJA, 3=SON."""
         months = pd.DatetimeIndex(pd.to_datetime(dates)).month.to_numpy()
-        return ((months % 12) // 3).astype(int)
+        return np.asarray((months % 12) // 3, dtype=int)
 
     def calibrate(
         self,
