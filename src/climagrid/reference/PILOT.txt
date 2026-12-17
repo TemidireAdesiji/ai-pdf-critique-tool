@@ -3,8 +3,9 @@ ClimaGrid | Independent review and proposed pilot
 For rural cooperatives and municipal utilities, ClimaGrid maps environmental
 exposure, ranks inspection candidates and records planning decisions. Its
 Apache 2.0 Python toolkit also accesses NOAA, NASA, USDA and NIFC data.
-This exercise uses only fictional points and weather. No accounts, company
-records, GIS credentials or live system connections are needed.
+The demonstration uses synthetic equipment, weather and inspection data.
+These data do not represent actual utility infrastructure or operational
+records. No accounts, GIS credentials or live system connections are needed.
 
 Quick start
 Explore Cascade Electric, then open an inspection candidate. Read the usable

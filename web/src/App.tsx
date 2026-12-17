@@ -427,20 +427,26 @@ export default function App() {
               </button>
               <span className="header-separator" />
               <span className="data-date">
-                {data.as_of ? 'Data as of ' + dateLabel(data.as_of) : 'Awaiting observations'}
+                {data.as_of
+                  ? (data.mode === 'demo' ? 'Reference scenario date · ' : 'Data as of ') +
+                    dateLabel(data.as_of)
+                  : 'Awaiting observations'}
               </span>
             </div>
           )}
         </header>
         <main id="main-content" ref={mainRef} tabIndex={-1}>
           {data?.public_demo && (
-            <aside className="public-notice">
+            <aside className="evaluation-banner" aria-label="Evaluation context">
               <span>
-                <strong>Public demo</strong> · Synthetic data only. Never enter confidential utility
-                information.
+                <strong>Evaluation workspace</strong> ·{' '}
+                {data.mode === 'demo' ? 'Representative synthetic dataset.' : 'Test imports.'}
               </span>
               <a href="#methodology">Verify calculations →</a>
             </aside>
+          )}
+          {data?.mode === 'demo' && data.as_of && (
+            <p className="mobile-scenario-date">Reference scenario date · {dateLabel(data.as_of)}</p>
           )}
           {!data && (
             <div className="load-state" role="status">

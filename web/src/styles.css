@@ -2005,24 +2005,49 @@ dialog::backdrop {
     font-size: 12px;
   }
 }
-.public-notice {
+.evaluation-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 14px;
-  margin: 0 0 18px;
-  padding: 12px 16px;
-  color: #443477;
-  background: #f1effc;
-  border: 1px solid #ded8fa;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.55;
+  gap: 2px 14px;
+  margin-bottom: 18px;
+  padding: 6px 12px;
+  background: #edf4f2;
+  color: #455e59;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
 }
-.public-notice a {
+.evaluation-banner strong {
   font-weight: 600;
-  color: #503e92;
+  color: #244e44;
+}
+.evaluation-banner a {
+  padding-block: 4px;
+  color: #365e54;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.mobile-scenario-date {
+  display: none;
+}
+@media (max-width: 680px) {
+  .evaluation-banner {
+    font-size: 11px;
+    margin-bottom: 12px;
+  }
+  .mobile-scenario-date {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0 0 14px;
+  }
+}
+@media (max-width: 440px) {
+  .workspace-crumb,
+  .crumb-divider {
+    display: none;
+  }
 }

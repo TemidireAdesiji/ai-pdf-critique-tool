@@ -213,7 +213,7 @@ export function Overview({ data, onAsset, onImport, onWeather }: ViewProps) {
       <div className="coop-context">
         <span />
         {data.name}
-        {data.mode === 'demo' && <small>Synthetic dataset</small>}
+        {data.mode === 'demo' && !data.public_demo && <small>Synthetic dataset</small>}
       </div>
       <PageHeading
         title="System overview"
@@ -366,10 +366,10 @@ export function Overview({ data, onAsset, onImport, onWeather }: ViewProps) {
             </span>
           </div>
           <div className="overview-chart">
-            <StressChart history={sevenHistory} forecast={data.forecast} />
+            <StressChart synthetic={data.mode === 'demo'} history={sevenHistory} forecast={data.forecast} />
           </div>
           <footer className="chart-footer">
-            <ChartKey future={data.mode === 'demo' ? 'Scenario' : 'Outlook'} />
+            <ChartKey synthetic={data.mode === 'demo'} />
             <CardLink page="forecast">Explore forecast</CardLink>
           </footer>
         </section>

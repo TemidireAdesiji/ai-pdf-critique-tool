@@ -50,6 +50,7 @@ test('an operator imports equipment and weather, plans work and exports the save
   const weather =
     'asset_id,timestamp,soil_moisture_pct,temperature_c,solar_w_m2,wind_m_s\nTX-001,2025-08-18T14:00:00Z,40,30,,\nLN-002,2025-08-18T14:00:00Z,,30,250,4\n'
   await importCsv(page, 'Import weather', 'observed.csv', weather, 'Import weather')
+  await expect(page.locator('.data-date')).toHaveText('Data as of Aug 18, 2025')
   await page.getByLabel('Search assets').fill('TX-001')
   await expect(page.locator('.wf-table tbody tr')).toHaveCount(1)
   await page.getByRole('button', { name: 'Training Bank', exact: true }).click()

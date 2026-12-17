@@ -13,5 +13,8 @@ Inspection relevance, disagreements and potential harms
 Negative findings, unresolved questions and suggested improvements
 Severity, follow-up owner and recommendation (stop, revise or proceed)
 
-Send a sanitized summary to temidireadesiji@gmail.com with subject
+Send a sanitized summary to temidire_adesiji@brown.edu with subject
 ClimaGrid engineering feedback. Use the same address for pilot inquiries.
+
+ClimaGrid is an independent open-source project. The contact address does
+not imply sponsorship or endorsement by Brown University.

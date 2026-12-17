@@ -42,7 +42,7 @@ def _cell(value) -> str:
 
 def _source(snapshot: dict) -> str:
     return (
-        "Synthetic demonstration"
+        "Synthetic demonstration data. No actual utility infrastructure or operational records."
         if snapshot["mode"] == "demo"
         else "Utility inventory and attributed weather inputs"
     )
@@ -135,6 +135,8 @@ def _report_time(iso: str | None) -> str:
 def html_report(snapshot: dict, scope: str) -> str:
     assets = report_assets(snapshot, scope)
 
+    date_label = "Reference scenario date" if snapshot["mode"] == "demo" else "Data through"
+
     def h(value):
         return escape(_text(value))
 
@@ -152,7 +154,7 @@ def html_report(snapshot: dict, scope: str) -> str:
         entries.append(f"""<article><header><div><span>{h(asset["asset_id"])} · {h(_text(asset.get("asset_type")).replace("_", " ").title())}</span>
           <h2>{h(asset["name"])}</h2></div><b>{h(asset["band"].capitalize())} · {h(asset["score"]) or "Unscored"}</b></header>
           <dl><dt>Site</dt><dd>{h(asset.get("area")) or "Unspecified"} · {h(asset.get("lat"))}, {h(asset.get("lon"))}</dd>
-          <dt>Data through</dt><dd>{_report_time(asset.get("observed_at"))}</dd>
+          <dt>{date_label}</dt><dd>{_report_time(asset.get("observed_at"))}</dd>
           <dt>Exposure driver</dt><dd>{h(asset["driver"]) or "No measurement"}</dd>
           <dt>Indicator value</dt><dd>{h(asset.get("driver_value")) or "—"} {h(asset.get("driver_unit"))} · {h(asset.get("standard"))}</dd>
           <dt>Leading indicator</dt><dd>{h(asset.get("driver_hours"))} of 24 hours usable · {h(asset.get("driver_source")) or h(_source(snapshot))}</dd>
@@ -182,7 +184,7 @@ dl{{margin:5pt 0}}dt,dd{{padding:1pt 0}}small,header span{{font-size:8pt}}
 @bottom-right{{content:counter(page) " / " counter(pages);font:8pt sans-serif;color:#48665b}}}}}}
 </style><body><p><strong>ClimaGrid</strong> / Operations</p><h1>Maintenance brief</h1>
 <p>{h(snapshot["name"])} · {h(_source(snapshot))}</p>
-<p><small>Prepared {h(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))} · Data through {_report_time(snapshot["as_of"])}</small></p>
+<p><small>Prepared {h(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))} · {date_label} {_report_time(snapshot["as_of"])}</small></p>
 <section><h2>{h(scope_label)}</h2><p>{len(assets)} asset{"s" if len(assets) != 1 else ""} in scope. Scores summarize environmental exposure on a 0–100 scale. Prioritize engineering review using local condition records, loading, accessibility and crew procedures.</p></section>
 {"".join(entries) or "<p>No assets meet this selection.</p>"}
 <section><h2>Method and limitations</h2><p>Screening policy · {h(snapshot.get("policy"))}</p><p>{h(snapshot.get("methodology"))}</p><p>Outlook method: {h(snapshot["forecast_method"])}</p>

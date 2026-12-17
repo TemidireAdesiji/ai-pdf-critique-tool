@@ -20,7 +20,7 @@ Thank you for helping improve grid resilience tooling for rural electric coopera
 
 ## Code of conduct
 
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating you agree to abide by its terms. Report violations to temidireadesiji@gmail.com.
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating you agree to abide by its terms. Report violations to temidire_adesiji@brown.edu.
 
 ---
 

@@ -23,7 +23,7 @@
 
 ## Operations dashboard
 
-A maintenance planner can open ClimaGrid in a browser, review the territory map, inspect the evidence for an asset and prepare a field brief. The first workspace is a fictional central Washington cooperative with 48 synthetic assets, 30 days of weather history and a seven-day outlook. It works offline.
+A maintenance planner can open ClimaGrid in a browser, review the territory map, inspect the evidence for an asset and prepare a field brief. The offline demonstration models a representative utility network in central Washington with 48 assets, 30 days of hourly weather and a seven-day outlook. The data are synthetic and do not represent actual utility infrastructure or operational records.
 
 For a utility pilot, import the equipment register, load public NASA POWER history or upload local measurements, and record inspections under the utility’s own asset IDs. The packaged dashboard runs on a trusted workstation. [Start the operations dashboard](docs/operations.md)
 
